@@ -16,6 +16,8 @@ type Content = { content: Array<{ type: "text"; text: string }>; isError?: boole
 const json = (value: unknown): Content => ({ content: [{ type: "text", text: JSON.stringify(value, null, 2) }] });
 const failure = (text: string): Content => ({ isError: true, content: [{ type: "text", text }] });
 
+const OLD_DRIVER = "ドライバが、このコマンドに答えませんでした。kasane 1.03 より古いドライバかもしれません（kasane-MCP は、kasane 1.03 以上に対応しています）。kasane を更新して、再起動してください。";
+
 async function guard(fn: () => Promise<Content>): Promise<Content> {
   try {
     return await fn();
@@ -64,7 +66,7 @@ export function registerTools(server: McpServer, docs: DocsIndex, tool: KeymapTo
     {
       title: "kasane の状態",
       description:
-        "kasane の導入状況を調べる。KeymapTool とドキュメントの有無、バージョン、接続中のキーボード数、ライセンスが無効らしい兆候（UniqId=00000000）を返し、次にやることを示す。導入やトラブルの相談では、最初にこれを呼ぶ。読み取り専用。",
+        "kasane の導入状況を調べる。KeymapTool とドキュメントの有無、バージョン、接続中のキーボード数、ライセンスの状態（有効か、フリー版か）を返し、次にやることを示す。導入やトラブルの相談では、最初にこれを呼ぶ。読み取り専用。",
       inputSchema: {},
       annotations: RO,
     },
@@ -86,11 +88,19 @@ export function registerTools(server: McpServer, docs: DocsIndex, tool: KeymapTo
           const list = await tool.list();
           status.deviceCount = list.deviceCount;
           status.devices = list.devices.length;
-          if (list.licenseHint) {
-            status.licenseHint = list.licenseHint;
-            next.push("ライセンスの認証を確認してください（kasane_read_doc の 03-license）。");
+          let licenseInvalid = false;
+          try {
+            const lic = await tool.licenseStatus();
+            status.license = { state: lic.state, edition: lic.edition, globalOnly: lic.globalOnly };
+            licenseInvalid = lic.state === "invalid";
+            if (lic.state === "invalid") next.push("ライセンスが有効ではありません。License Manager でライセンスキーを入力してください（kasane_read_doc の 03-license）。有効でないあいだは、キーボードが一覧に出ません。");
+            else if (lic.state === "provisional") next.push("ライセンスは、前回は有効でした。起動してから、まだ確かめていません。しばらくしてから、もう一度確かめてください。");
+            if (lic.globalOnly) status.licenseNote = "フリー版です。接続中のすべてのキーボードに、同じ設定が入ります（キーボードごとの設定はできません）。";
+          } catch {
+            status.license = null;
+            status.licenseNote = "ライセンスの状態を読めませんでした。kasane 1.03 より古いドライバかもしれません。";
           }
-          if (list.deviceCount === 0) next.push("ドライバが読み込まれていないか、キーボードを認識していません。インストールと再起動を確認してください（kasane_read_doc の 01-install）。");
+          if (list.deviceCount === 0 && !licenseInvalid) next.push(list.emptyHint ?? "キーボードが 0 台です。ドライバの導入と、再起動を確認してください（kasane_read_doc の 01-install）。");
         } catch (e) {
           status.keymapToolError = (e as Error).message;
           next.push("KeymapTool がデバイス一覧を返しませんでした。ドライバの導入と、再起動の保留を確認してください。");
@@ -111,6 +121,44 @@ export function registerTools(server: McpServer, docs: DocsIndex, tool: KeymapTo
       annotations: RO,
     },
     () => guard(async () => json(await tool.list())),
+  );
+
+  server.registerTool(
+    "kasane_get_license_status",
+    {
+      title: "ライセンスの状態",
+      description:
+        "ドライバが見ているライセンスの状態を返す: state（valid、provisional=前回は有効で起動後はまだ確かめていない、invalid）、edition（free＝フリー版、unrestricted＝サブスク・Pro・評価版のどれか。ドライバは、この 3 つを区別しない）、フリー版のときは、キーボードごとに設定が効くか。フリー版は、接続中のすべてのキーボードに同じ設定が入り、キーボードごとの設定はできない。invalid のあいだは、キーボードが kasane_list_devices に出ない。読み取り専用。",
+      inputSchema: {},
+      annotations: RO,
+    },
+    () => guard(async () => {
+      try {
+        return json(await tool.licenseStatus());
+      } catch (e) {
+        if (e instanceof KeymapToolError && /KeymapTool.exe が見つかりません/.test(e.message)) throw e;
+        return failure(OLD_DRIVER);
+      }
+    }),
+  );
+
+  server.registerTool(
+    "kasane_get_priority_status",
+    {
+      title: "優先キーボードの状態",
+      description:
+        "優先キーボードの設定（policy: 有効か、方式 priority/allowlist/internal/none、内蔵を許すか）、並べたキーボードの ID（entries）、接続中の各キーボードの状態（suppressed=止められていて入力が届かない、internal=内蔵、inUse=入力に使われている、entry=何番目か）を返す。外付けキーボードを使う間は内蔵を止める、といった設定の確認に使う。設定の変更はできない（変更は kasane のエディタで行う）。読み取り専用。",
+      inputSchema: {},
+      annotations: RO,
+    },
+    () => guard(async () => {
+      try {
+        return json(await tool.priorityStatus());
+      } catch (e) {
+        if (e instanceof KeymapToolError && /KeymapTool.exe が見つかりません/.test(e.message)) throw e;
+        return failure(OLD_DRIVER);
+      }
+    }),
   );
 
   server.registerTool(
@@ -224,7 +272,7 @@ export function registerTools(server: McpServer, docs: DocsIndex, tool: KeymapTo
     {
       title: "設定ファイルの書式",
       description:
-        "kasane の設定ファイル（*.kasane.json）の書式の説明と、動く例（キーの入れ替え、マクロとキー置換、複数のレイヤー）を返す。必須の項目（Format、Version、Scope、Keyboards）、レイヤー・マクロ・コンボ・タップダンス・キー置換の書き方、動作の書き方（MO、LT、MT、LCTL(KC_C) など）、スキャンコードの例が入っている。設定ファイルを書く前に、まず呼ぶ。読み取り専用。",
+        "kasane の設定ファイル（*.kasane.json）の書式の説明と、動く例（キーの入れ替え、マクロとキー置換、複数のレイヤー、効くレイヤーを限ったキー置換）を返す。kasane 1.03 以上に対応。必須の項目（Format、Version、Scope、Keyboards）、レイヤー・マクロ・コンボ・タップダンス・キー置換の書き方、動作の書き方（MO、LT、MT、LCTL(KC_C) など）、スキャンコードの例が入っている。設定ファイルを書く前に、まず呼ぶ。読み取り専用。",
       inputSchema: {},
       annotations: RO,
     },
@@ -243,7 +291,7 @@ export function registerTools(server: McpServer, docs: DocsIndex, tool: KeymapTo
     {
       title: "設定ファイルを検証",
       description:
-        "kasane の設定ファイル（*.kasane.json。Format=\"kasane-export\"）の中身を、ドライバにも設定にも触れずに点検する。キーコードの書き方、番号の範囲、重複、使っていないマクロの参照、電源系キーの警告を返す。設定を人に渡す前に必ず使う。書式が分からないときは、先に kasane_get_file_format を呼ぶ（推測で組み立てない）。",
+        "kasane の設定ファイル（*.kasane.json。Format=\"kasane-export\"）の中身を、ドライバにも設定にも触れずに点検する。キーコードの書き方、置き場所ごとに置ける動作、番号の範囲、重複、使っていないマクロの参照、キー置換の効くレイヤー（Layers）、電源系キーの警告を返す。ヘルパー・トレイ・復旧用の設定は点検せず、警告にする。設定を人に渡す前に必ず使う。書式が分からないときは、先に kasane_get_file_format を呼ぶ（推測で組み立てない）。",
       inputSchema: { keymap: z.union([z.string(), z.record(z.unknown())]).describe("*.kasane.json の中身（JSON の文字列、またはオブジェクト）") },
       annotations: RO,
     },

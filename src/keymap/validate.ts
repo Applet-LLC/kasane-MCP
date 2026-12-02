@@ -59,6 +59,14 @@ export function validateKeymap(input: unknown): ValidationResult {
     return finish(issues, summary);
   }
 
+  if (doc.Recovery !== undefined) {
+    warn("Recovery", "復旧用の設定（トレイの設定、緊急解除の組み合わせ、優先キーボードなど）は、kasane-MCP では作らず、点検もしません。緊急解除が変わるおそれがあるので、エディタで確かめてください");
+  }
+
+  if (doc.Tray !== undefined) {
+    warn("Tray", "トレイの設定（全キーボード共通のヘルパーを含む）は、kasane-MCP では作らず、点検もしません。エディタで確かめてください");
+  }
+
   const dangerSeen = new Set<string>();
   const checkTok = (path: string, value: unknown, opts: { allowEmpty?: boolean } = {}): TokenResult | undefined => {
     if (typeof value !== "string") return err(path, "文字列にしてください");
@@ -89,7 +97,9 @@ export function validateKeymap(input: unknown): ValidationResult {
     const usedMacros: Array<[string, number]> = [];
     const usedTds: Array<[string, number]> = [];
     const usedLayers: Array<[string, number]> = [];
-    const note = (path: string, r: ReturnType<typeof checkTok>) => {
+    /** キー置換の Layers（効くレイヤー）に書かれた番号。 */
+    const overrideLayers: Array<[string, number]> = [];
+    const note =(path: string, r: ReturnType<typeof checkTok>) => {
       if (r?.layerRef !== undefined) usedLayers.push([path, r.layerRef]);
       if (r?.macroId !== undefined) usedMacros.push([path, r.macroId]);
       if (r?.tapDanceId !== undefined) usedTds.push([path, r.tapDanceId]);
@@ -171,11 +181,28 @@ export function validateKeymap(input: unknown): ValidationResult {
       const rep = checkTok(`${p}.Replacement`, e.Replacement);
       restrict(`${p}.Replacement`, rep, (x) => ["key", "modded", "macro", "helper", "mark"].includes(x.kind ?? "") || ["OSL", "TG", "TO", "DF"].includes(x.fn ?? ""), "キー（KC_*）、修飾付きキー、MACRO(n)、OSL/TG/TO/DF(n)、HLP(n)、MARK(...) のどれか");
       note(`${p}.Replacement`, rep);
+      // 効くレイヤー（kasane 1.03 以上）。省略は全レイヤーで効く。書いたときは、そのレイヤーのどれかが立っているあいだだけ効く。
+      if (e.Layers !== undefined) {
+        if (!Array.isArray(e.Layers)) err(`${p}.Layers`, "レイヤー番号（0〜15）の配列にしてください。例: [1]。全レイヤーで効かせるときは、項目ごと省きます");
+        else if (e.Layers.length === 0) warn(`${p}.Layers`, "空の配列は、全レイヤーで効く（項目を省いたのと同じ）になります。書かなくて構いません");
+        else {
+          e.Layers.forEach((n: unknown, i: number) => {
+            if (!Number.isInteger(n) || (n as number) < 0 || (n as number) >= MAX_LAYERS) err(`${p}.Layers[${i}]`, `効くレイヤーは 0〜${MAX_LAYERS - 1} の整数です`);
+            else overrideLayers.push([`${p}.Layers[${i}]`, n as number]);
+          });
+        }
+      }
     }, () => summary.keyOverrides++);
 
     if (Array.isArray(kb.Layers) && kb.Layers.length > 0) {
       const count = Math.max(...kb.Layers.map((l: unknown) => (isObj(l) && Number.isInteger(l.Index) ? (l.Index as number) + 1 : 0)));
       for (const [p, n] of usedLayers) if (n >= count) warn(p, `レイヤー ${n} へ切り替えますが、このファイルにレイヤー ${n} がありません（読み込むと、レイヤーが足りない旨の注意が出ます）`);
+      // 無いレイヤーを条件にしたキー置換は、エディタの読み込みで、そのレイヤーが外される。全部外れると、そのキー置換は読み込まれない。
+      for (const [p, n] of overrideLayers) if (n >= count) err(p, `効くレイヤー ${n} が、このファイルにありません（Layers にレイヤー ${n} を足すか、番号を直してください。エディタは、無いレイヤーを外し、全部外れたキー置換は読み込みません）`);
+    }
+    // ヘルパー（アプリ別レイヤー、文字列入力、プログラムの起動など）は、この MCP では作らず、点検もしない。
+    if (kb.Helper !== undefined) {
+      warn(`${kp}.Helper`, "ヘルパーの設定（プログラムの起動、文字列の入力、アプリ別レイヤーなど）は、kasane-MCP では点検できません。起動や入力を伴う動作なので、エージェントは書かず、エディタで作って確かめてください");
     }
     for (const [p, id] of usedMacros) if (!macroIds.has(id)) warn(p, `MACRO(${id}) を使っていますが、このキーボードにマクロ ${id} の定義がありません`);
     for (const [p, id] of usedTds) if (!tdIds.has(id)) warn(p, `TAPDANCE(${id}) を使っていますが、このキーボードにタップダンス ${id} の定義がありません`);

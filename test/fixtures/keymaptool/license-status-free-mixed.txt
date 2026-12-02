@@ -1,0 +1,6 @@
+License: valid
+Flags: 0x00000001 global-only (Free edition: only keyboards whose scope is global are remapped)
+Edition: Free
+Keyboards: 2
+  UniqId=55F70000 scope=global remapped
+  UniqId=CFE60000 scope=model pass-through (--set-scope <UniqId> global to remap it)

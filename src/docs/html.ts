@@ -32,6 +32,8 @@ export function parseManualHtml(html: string): ParsedPage {
   const title = inline((/<title>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "").replace(/\s*-\s*(かさね ヘルプ|kasane Help)\s*$/, ""));
   let body = /<main[^>]*>([\s\S]*?)<\/main>/i.exec(html)?.[1] ?? html;
   body = body.replace(/<div class="pagehead">[\s\S]*?<\/div>/i, "");
+  // 章頭の「この章の内容」（kasane 1.03 から、ビルドで自動で入る。見出しへのリンクの一覧）は、本文ではない。
+  body = body.replace(/<nav class="pagetoc">[\s\S]*?<\/nav>/gi, "");
   body = body.replace(/<(script|style)[\s\S]*?<\/\1>/gi, "");
 
   const sections: Section[] = [];

@@ -61,3 +61,56 @@ describe("キー置換", () => {
     expect(errorPaths(ko("LCTL(KC_1)", "KC_A"))).toContain("Keyboards[0].KeyOverrides[0].Key");
   });
 });
+
+describe("キー置換の Layers（効くレイヤー。kasane 1.03 以上）", () => {
+  const withLayers = (layers: unknown, fileLayers = [0, 1]) => ({
+    Format: "kasane-export",
+    Version: 1,
+    Scope: "Keyboard",
+    Keyboards: [{ Layers: fileLayers.map((i) => ({ Index: i, Keys: {} })), KeyOverrides: [{ Id: 0, Mods: "MOD_LCTL", Key: "KC_L", Replacement: "LCTL(KC_PGUP)", Layers: layers }] }],
+  });
+  const msgs = (d: unknown) => validateKeymap(d).errors.map((i) => `${i.path}: ${i.message}`);
+
+  it("書かない・正しい番号なら通る", () => {
+    expect(validateKeymap(withLayers([1])).errors).toEqual([]);
+    expect(validateKeymap(withLayers([0, 1])).errors).toEqual([]);
+    expect(validateKeymap(withLayers([1, 1])).errors).toEqual([]); // 重複は、エディタが整理する
+    expect(validateKeymap(withLayers(undefined)).errors).toEqual([]);
+  });
+  it("配列でない、整数でない、範囲外は、エラー", () => {
+    expect(errorPaths(withLayers(1))).toContain("Keyboards[0].KeyOverrides[0].Layers");
+    expect(errorPaths(withLayers("1"))).toContain("Keyboards[0].KeyOverrides[0].Layers");
+    for (const bad of [-1, 16, 1.5, "1", null]) expect(errorPaths(withLayers([bad])), String(bad)).toContain("Keyboards[0].KeyOverrides[0].Layers[0]");
+  });
+  it("ファイルに無いレイヤーを条件にすると、エラー（エディタは、無いレイヤーを外し、全部外れたキー置換を読み込まない）", () => {
+    expect(msgs(withLayers([3]))[0]).toContain("レイヤー 3");
+    expect(errorPaths(withLayers([1, 3]))).toEqual(["Keyboards[0].KeyOverrides[0].Layers[1]"]);
+  });
+  it("ファイルに Layers の定義が無いときは、判断できないので、エラーにしない", () => {
+    const d = { Format: "kasane-export", Version: 1, Scope: "Keyboard", Keyboards: [{ KeyOverrides: [{ Id: 0, Mods: "MOD_LCTL", Key: "KC_L", Replacement: "KC_PGUP", Layers: [3] }] }] };
+    expect(validateKeymap(d).errors).toEqual([]);
+  });
+  it("空の配列は、全レイヤーで効くのと同じなので、警告", () => {
+    const r = validateKeymap(withLayers([]));
+    expect(r.errors).toEqual([]);
+    expect(r.warnings.map((w) => w.path)).toContain("Keyboards[0].KeyOverrides[0].Layers");
+  });
+});
+
+describe("ヘルパー・トレイ・復旧用の設定は、点検しない（警告）", () => {
+  const base = () => ({ Format: "kasane-export", Version: 1, Scope: "Keyboard", Keyboards: [{ Layers: [{ Index: 0, Keys: { SC_003A: "KC_LCTL" } }] }] as Record<string, unknown>[] });
+  it("Keyboards[].Helper", () => {
+    const d = base();
+    d.Keyboards[0].Helper = { Actions: [{ Id: 1, Type: "Launch" }] };
+    const r = validateKeymap(d);
+    expect(r.errors).toEqual([]);
+    expect(r.warnings.map((w) => w.path)).toContain("Keyboards[0].Helper");
+  });
+  it("Recovery と Tray", () => {
+    const d = { ...base(), Recovery: { Priority: {} }, Tray: { Helper: {} } };
+    const r = validateKeymap(d);
+    expect(r.errors).toEqual([]);
+    expect(r.warnings.map((w) => w.path)).toEqual(expect.arrayContaining(["Recovery", "Tray"]));
+  });
+  it("書かなければ、警告は出ない", () => expect(validateKeymap(base()).warnings).toEqual([]));
+});

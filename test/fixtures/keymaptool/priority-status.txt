@@ -1,0 +1,10 @@
+Policy: Enabled=0 Mode=none EntryCount=0
+Keyboards: 2
+  UniqId=55F70000 passing internal in-use
+    instance:ACPI\LEN0071\4&e940ebc&0
+    model:ACPI\VEN_LEN&DEV_0071
+    container:{00000000-0000-0000-FFFF-FFFFFFFFFFFF}
+  UniqId=CFE60000 passing in-use
+    instance:HID\VID_04F2&PID_0400\c&37c3cacb&0&0000
+    model:HID\VID_04F2&PID_0400&REV_0103
+    container:{86952425-B7C7-11F1-A5ED-00E04C3699CB}

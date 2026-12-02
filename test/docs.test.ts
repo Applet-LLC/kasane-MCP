@@ -113,5 +113,26 @@ describe("英語のマニュアル", () => {
     expect(idx.search("緊急解除", 5, "ja").every((h) => !h.uri.includes("/en/"))).toBe(true);
   });
   it("英語の複数形でも見つかる（combinations → combination）", () => expect(idx.search("combinations", 5, "en")[0].slug).toBe("07-emergency"));
-  it("全文を、英語で読める", () => expect(idx.read("emergency", "en").text).toContain("hold the left and right Ctrl"));
+  it("全文を、英語で読める", () => expect(idx.read("emergency", "en").text).toContain("The default combination is left and right Ctrl and left and right Shift"));
+});
+
+describe("章頭の目次（kasane 1.03 から、nav.pagetoc が入る）", () => {
+  // フィクスチャの 07-emergency.html は、1.03 の実物（目次つき）。
+  const idx = DocsIndex.load(env);
+  it("目次（「この章の内容」と、見出しへのリンク）を、本文に混ぜない（日本語・英語）", () => {
+    for (const [slug, lang, title] of [["07-emergency", "ja", "この章の内容"], ["07-emergency", "en", "On this page"]] as const) {
+      const text = idx.read(slug, lang).text!;
+      expect(text, `${lang} に目次の題が混ざっている`).not.toContain(title);
+      const first = idx.find(slug, lang)!.sections[0];
+      expect(first.text, `${lang} の最初の節に、見出しのリンクが混ざっている`).not.toMatch(/^- /m);
+    }
+  });
+  it("目次が無い章（1.02 までの形）も、そのまま読める", () => {
+    const p = parseManualHtml('<html><head><title>x - かさね ヘルプ</title></head><body><main><h1 id="a">題</h1><p>本文</p></main></body></html>');
+    expect(p.sections[0].text).toBe("本文");
+  });
+  it("目次を含む HTML では、目次の中の入れ子の一覧も、すべて除く", () => {
+    const p = parseManualHtml('<main><h1 id="a">題</h1><nav class="pagetoc"><p class="pagetoc-title">この章の内容</p><ul><li><a href="#b">甲</a><ul><li><a href="#c">乙</a></li></ul></li></ul></nav><p>本文</p><h2 id="b">甲</h2><p>甲の本文</p></main>');
+    expect(p.sections.map((s) => s.text)).toEqual(["本文", "甲の本文"]);
+  });
 });

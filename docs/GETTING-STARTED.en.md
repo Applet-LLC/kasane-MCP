@@ -106,7 +106,11 @@ In a conversation where kasane-MCP is enabled, ask:
 
 > Tell me the status of kasane.
 
-If it returns whether kasane is installed, its version and the number of connected keyboards, it works. If it says "UniqId is 00000000", the license may not be activated yet.
+If it returns whether kasane is installed, its version and the number of connected keyboards, it works. If it says "the license is not valid" or "0 keyboards", the license may not be activated yet. Enter your license key in License Manager. While the license is not valid, no keyboards are listed.
+
+With the Free edition, it says "This is the Free edition. The same settings apply to all connected keyboards." You cannot give each keyboard its own settings in the Free edition.
+
+kasane-MCP supports kasane 1.03 or later.
 
 ## Asking for settings
 

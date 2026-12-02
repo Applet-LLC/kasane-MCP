@@ -22,7 +22,7 @@ Claude Desktop の登録方法は、GETTING-STARTED.md にあります（Muse �
 - Muse の VM には kasane 本体（Windows）が無いため、以下のツールは使えません。
   使えないことをユーザーに正直に伝えてください。動くふりをしないでください。
   - 使えない: `kasane_list_devices`、`kasane_get_keymap`、
-    `kasane_get_layer_state`、`kasane_get_settings`
+    `kasane_get_layer_state`、`kasane_get_settings`、`kasane_get_license_status`、`kasane_get_priority_status`
   - 使える: `kasane_mcp_version`、`kasane_search_keycodes`、`kasane_get_file_format`、
     `kasane_validate_keymap`、`kasane_create_keymap_file`、`kasane_get_output_settings`、
     `kasane_status`（kasane 未検出として正常に返る）
@@ -137,7 +137,7 @@ os.environ.setdefault("KASANE_HOME", os.path.normpath(
 
 ```sh
 python3 ~/workspace/custom-connectors/custom.kasane-mcp/bin/client.py list-tools
-# -> tools が 14 個返ること（0.1.10時点。将来の版で増減した場合は、
+# -> tools が 16 個返ること（0.2.0時点。将来の版で増減した場合は、
 #     その版の個数を正とし、減っている場合のみ異常として報告すること）
 
 python3 ~/workspace/custom-connectors/custom.kasane-mcp/bin/client.py call-tool \
@@ -184,7 +184,8 @@ kasane_search_docs / kasane_list_docs / kasane_read_doc
 
 ## VM では使えないツール（kasane 本体が Windows 側にあるため）
 kasane_list_devices / kasane_get_keymap /
-kasane_get_layer_state / kasane_get_settings
+kasane_get_layer_state / kasane_get_settings /
+kasane_get_license_status / kasane_get_priority_status
 
 ## マニュアルミラー
 - 置き場所: ~/workspace/custom-connectors/custom.kasane-mcp/kasane-home/manual/（ja と en）

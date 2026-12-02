@@ -11,6 +11,10 @@ import path from "node:path";
 export const DEVICE_READ_COMMANDS = ["--get", "--get-layer-state", "--get-features", "--get-scope", "--get-config"] as const;
 export type DeviceReadCommand = (typeof DEVICE_READ_COMMANDS)[number];
 
+/** 読み取りだけのコマンド（デバイスを指定しないもの。ドライバ全体の状態）。kasane 1.03 で追加された。 */
+export const GLOBAL_READ_COMMANDS = ["--license-status", "--priority-status"] as const;
+export type GlobalReadCommand = (typeof GLOBAL_READ_COMMANDS)[number];
+
 const UNIQ_ID = /^[0-9A-Fa-f]{1,8}$/;
 
 export type RunResult = { ok: true; stdout: string } | { ok: false; error: string; stdout: string };
@@ -51,6 +55,19 @@ export class KeymapTool {
     return parseList(await this.exec(["--list"]));
   }
 
+  /** ドライバ全体の状態を読む。1.03 より古いドライバでは、KeymapToolError になる。 */
+  async globalRead(cmd: GlobalReadCommand): Promise<string> {
+    if (!(GLOBAL_READ_COMMANDS as readonly string[]).includes(cmd)) throw new KeymapToolError(`許可されていないコマンドです: ${cmd}`);
+    return this.exec([cmd]);
+  }
+
+  async licenseStatus() {
+    return parseLicenseStatus(await this.globalRead("--license-status"));
+  }
+  async priorityStatus() {
+    return parsePriorityStatus(await this.globalRead("--priority-status"));
+  }
+
   async deviceRead(cmd: DeviceReadCommand, uniqId: string): Promise<string> {
     if (!(DEVICE_READ_COMMANDS as readonly string[]).includes(cmd)) throw new KeymapToolError(`許可されていないコマンドです: ${cmd}`);
     if (!UNIQ_ID.test(uniqId)) throw new KeymapToolError("UniqId は 16進数の最大8桁です（例: 55F70000）");
@@ -89,8 +106,8 @@ export interface Device {
 export interface DeviceList {
   deviceCount: number;
   devices: Device[];
-  /** ライセンスが無効だと、UniqId だけの一覧になる。 */
-  licenseHint?: string;
+  /** キーボードが 0 台のときの、考えられる原因。ライセンスが有効でないと、ドライバは何も一覧に出さない。 */
+  emptyHint?: string;
 }
 
 function kv(line: string): Record<string, string> {
@@ -119,10 +136,112 @@ export function parseList(text: string): DeviceList {
     });
   }
   const result: DeviceList = { deviceCount: countMatch ? Number(countMatch[1]) : devices.length, devices };
-  if (devices.length > 0 && devices.every((d) => d.uniqId === "00000000")) {
-    result.licenseHint = "UniqId がすべて 00000000 です。ライセンスが有効になっていない可能性があります（マニュアル「ライセンスの認証」を参照）。";
+  if (result.deviceCount === 0) {
+    result.emptyHint = "キーボードが 0 台です。ライセンスが有効でない（ドライバは、ライセンスが有効でないと何も一覧に出さない）、ドライバが読み込まれていない、起動した直後、のいずれかです。kasane_get_license_status で、ライセンスの状態を確かめてください。";
   }
   return result;
+}
+
+export type LicenseState = "valid" | "provisional" | "invalid";
+
+export interface LicenseStatus {
+  state: LicenseState | null;
+  /** 「provisional」は、前回は有効で、起動してからまだ確かめていない状態。 */
+  stateDetail: string | null;
+  flags: string | null;
+  /** フリー版（接続中の全キーボードに同じ設定が入る。キーボードごとの設定はできない）。 */
+  globalOnly: boolean;
+  /**
+   * free: フリー版。unrestricted: サブスク・Pro・評価版のどれか（ドライバは区別しない）。
+   * 状態が invalid のときは、版は分からない（null）。
+   */
+  edition: "free" | "unrestricted" | null;
+  /** フリー版のときだけ。キーボードごとに、設定が効くか（保存先が global か）。 */
+  keyboards: Array<{ uniqId: string; scope: string | null; remapped: boolean | null }>;
+}
+
+/** KeymapTool --license-status の出力（1.03 以上）。 */
+export function parseLicenseStatus(text: string): LicenseStatus {
+  const st = /^License:\s*(.+)$/m.exec(text)?.[1].trim() ?? null;
+  const state: LicenseState | null = st === null ? null : st.startsWith("valid") ? "valid" : st.startsWith("provisional") ? "provisional" : st.startsWith("invalid") ? "invalid" : null;
+  const flagsLine = /^Flags:\s*(0x[0-9A-Fa-f]+)(.*)$/m.exec(text);
+  const edLine = /^Edition:\s*(.+)$/m.exec(text)?.[1].trim();
+  const keyboards: LicenseStatus["keyboards"] = [];
+  for (const m of text.matchAll(/^\s*UniqId=(\w+)\s+scope=(\S+)(?:\s+(remapped|pass-through))?/gm)) {
+    keyboards.push({ uniqId: m[1], scope: m[2] === "?" ? null : m[2], remapped: m[3] === undefined ? null : m[3] === "remapped" });
+  }
+  return {
+    state,
+    stateDetail: st,
+    flags: flagsLine?.[1] ?? null,
+    globalOnly: /global-only/.test(flagsLine?.[2] ?? ""),
+    edition: edLine === undefined ? null : edLine.startsWith("Free") ? "free" : "unrestricted",
+    keyboards,
+  };
+}
+
+export interface PriorityKeyboard {
+  uniqId: string;
+  /** 優先キーボードの設定のために、いま止められている（入力が届かない）。 */
+  suppressed: boolean;
+  internal: boolean;
+  virtual: boolean;
+  /** 今、入力に使われている。 */
+  inUse: boolean;
+  /** 許可リスト・優先順位の何番目か。 */
+  entry: number | null;
+  instanceId: string | null;
+  modelId: string | null;
+  containerId: string | null;
+}
+
+export interface PriorityStatus {
+  policy: { enabled: boolean; mode: string | null; allowInternal: boolean; entryCount: number } | null;
+  entries: Array<{ index: number; match: "model" | "instance"; id: string }>;
+  keyboards: PriorityKeyboard[];
+}
+
+/** KeymapTool --priority-status の出力（1.03 以上）。 */
+export function parsePriorityStatus(text: string): PriorityStatus {
+  const p = /^Policy:\s*Enabled=(\d+)\s+Mode=(\w+)(\s+allow-internal)?\s+EntryCount=(\d+)/m.exec(text);
+  const entries: PriorityStatus["entries"] = [];
+  const keyboards: PriorityKeyboard[] = [];
+  let cur: PriorityKeyboard | null = null;
+  for (const line of text.split(/\r?\n/)) {
+    const e = /^\s*\[(\d+)\]\s+(model|instance):(.*)$/.exec(line);
+    if (e) {
+      entries.push({ index: Number(e[1]), match: e[2] as "model" | "instance", id: e[3].trim() });
+      continue;
+    }
+    const k = /^\s*UniqId=(\w+)\s+(SUPPRESSED|passing)(.*)$/.exec(line);
+    if (k) {
+      const rest = k[3];
+      cur = {
+        uniqId: k[1],
+        suppressed: k[2] === "SUPPRESSED",
+        internal: /\binternal\b/.test(rest),
+        virtual: /\bvirtual\b/.test(rest),
+        inUse: /\bin-use\b/.test(rest),
+        entry: /\bentry=(\d+)/.exec(rest)?.[1] === undefined ? null : Number(/\bentry=(\d+)/.exec(rest)![1]),
+        instanceId: null,
+        modelId: null,
+        containerId: null,
+      };
+      keyboards.push(cur);
+      continue;
+    }
+    const f = /^\s+(instance|model|container):(.*)$/.exec(line);
+    if (f && cur) {
+      if (f[1] === "instance") cur.instanceId = f[2].trim();
+      else if (f[1] === "model") cur.modelId = f[2].trim();
+      else cur.containerId = f[2].trim();
+    }
+  }
+  return {
+    policy: p ? { enabled: p[1] === "1", mode: p[2], allowInternal: !!p[3], entryCount: Number(p[4]) } : null,
+    entries,
+    keyboards,
+  };
 }
 
 export function parseLayerState(text: string) {

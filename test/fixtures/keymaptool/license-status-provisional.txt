@@ -1,0 +1,3 @@
+License: provisional (valid last time; not verified yet since startup)
+Flags: 0x00000000
+Edition: Subscription, Pro, or Trial (no restriction; the driver does not tell them apart)

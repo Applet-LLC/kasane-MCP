@@ -6,7 +6,7 @@ Windows 11 向けキーリマップソフト [kasane（かさね）](https://app
 
 作られた設定ファイルを、かさねエディタ上でインポートすると、かさね側の設定に反映できます。
 
-状態: v0.1.10（ドキュメント参照、読み取りツール、設定ファイルの生成）。
+状態: v0.2.0（ドキュメント参照、読み取りツール、設定ファイルの生成）。対応する kasane は **1.03 以上** です。
 
 ## 提供するもの
 
@@ -15,8 +15,10 @@ Windows 11 向けキーリマップソフト [kasane（かさね）](https://app
 | ツール | `kasane_list_docs` | マニュアルと CLI チュートリアルのページの一覧（ページ名、題名、節の見出し）。`language` で日本語（`ja`）か英語（`en`）を選ぶ |
 | ツール | `kasane_read_doc` | ページの全文（または 1 つの節）を返す。長いページは、続きの位置（`offset`）を返す。エージェントが、検索の抜粋で推測せず、全文を読むためのツール |
 | ツール | `kasane_search_docs` | マニュアルと CLI チュートリアルを検索し、節の抜粋とページ名を返す。`language` で日本語か英語を選ぶ |
-| ツール | `kasane_status` | 導入状況（KeymapTool、マニュアル、kasane と kasane-MCP のバージョン、キーボード数、ライセンスの兆候）と、次にやること |
+| ツール | `kasane_status` | 導入状況（KeymapTool、マニュアル、kasane と kasane-MCP のバージョン、キーボード数、ライセンスの状態）と、次にやること |
 | ツール | `kasane_mcp_version` | kasane-MCP 自身のバージョン |
+| ツール | `kasane_get_license_status` | ライセンスの状態（有効か、前回は有効で確認待ちか、無効か）と、フリー版か。フリー版では、接続中の全キーボードに同じ設定が入る |
+| ツール | `kasane_get_priority_status` | 優先キーボードの設定と、各キーボードの状態（止められているか、内蔵か、入力に使われているか） |
 | ツール | `kasane_get_output_settings` | 設定ファイルの保存先（既定、環境変数 `KASANE`、`KASANE` への保存の許可の有無） |
 | ツール | `kasane_list_devices` | 接続中のキーボードの一覧（UniqId など） |
 | ツール | `kasane_get_keymap` | キーボードに今読み込まれているキーマップ（リマップされたキーだけ。`all` で全部） |
@@ -24,7 +26,7 @@ Windows 11 向けキーリマップソフト [kasane（かさね）](https://app
 | ツール | `kasane_get_settings` | 機能の有効/無効、タイミング、設定の共有範囲 |
 | ツール | `kasane_search_keycodes` | `KC_*` のキーコードを、名前の一部やスキャンコードで探す |
 | ツール | `kasane_get_file_format` | 設定ファイル（`*.kasane.json`）の書式の説明と、動く例を返す。ファイルを書く前に呼ぶ |
-| ツール | `kasane_validate_keymap` | `*.kasane.json` を、設定に触れずに点検する（キーコード、番号の範囲、重複、存在しないレイヤーへの参照、電源キーの警告） |
+| ツール | `kasane_validate_keymap` | `*.kasane.json` を、設定に触れずに点検する（キーコード、置き場所ごとに置ける動作、番号の範囲、重複、存在しないレイヤーへの参照、キー置換の効くレイヤー、電源キーの警告。ヘルパー・トレイ・復旧用の設定は点検せず、警告にする） |
 | ツール | `kasane_create_keymap_file` | 検証に通った設定を、`*.kasane.json` として新しいファイルに保存する。反映の手順を返す。保存先は `destination` で選べる（`KASANE` は許可が要る） |
 | リソース | `kasane-doc://manual/ja/{page}`、`kasane-doc://manual/en/{page}` | マニュアル（日本語、英語）のページ全文。クライアントによっては、エージェントが自分では読めない（人が添付する）ので、エージェントには `kasane_read_doc` を使わせる |
 | リソース | `kasane-doc://format/kasane-export` | 設定ファイルの書式の説明と例（`kasane_get_file_format` と同じ） |

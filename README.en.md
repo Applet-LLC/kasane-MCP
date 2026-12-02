@@ -6,7 +6,7 @@ An MCP server that creates settings files for [kasane](https://appletllc.com/%e3
 
 Import a created settings file in the kasane editor, and it is applied to kasane's settings.
 
-Status: v0.1.10 (manual search, read-only tools, settings-file generation).
+Status: v0.2.0 (manual search, read-only tools, settings-file generation). Supports kasane **1.03 or later**.
 
 > **Note on language:** the tool descriptions, tool results and prompts of this server are written in Japanese. The manual can be searched and read in both Japanese and English (the `language` option; the CLI tutorial exists only in Japanese). Your agent can translate for you. The editor's screen names quoted in this document are the ones shown in the English UI.
 
@@ -17,8 +17,10 @@ Status: v0.1.10 (manual search, read-only tools, settings-file generation).
 | Tool | `kasane_list_docs` | Lists the pages of the manual and the CLI tutorial (page name, title, section headings). `language` chooses Japanese (`ja`) or English (`en`) |
 | Tool | `kasane_read_doc` | Returns the full text of a page (or one section). For a long page it returns the position (`offset`) to continue from. This lets an agent read the whole page instead of guessing from search excerpts |
 | Tool | `kasane_search_docs` | Searches the manual and the CLI tutorial; returns excerpts and page names. `language` chooses Japanese or English |
-| Tool | `kasane_status` | Installation status (KeymapTool, manual, kasane and kasane-MCP versions, number of keyboards, license hints) and what to do next |
+| Tool | `kasane_status` | Installation status (KeymapTool, manual, kasane and kasane-MCP versions, number of keyboards, license state) and what to do next |
 | Tool | `kasane_mcp_version` | The version of kasane-MCP itself |
+| Tool | `kasane_get_license_status` | The license state (valid, valid last time and not yet verified, or invalid) and whether it is the Free edition. With the Free edition, the same settings apply to all connected keyboards |
+| Tool | `kasane_get_priority_status` | The priority-keyboard settings and the state of each keyboard (suppressed, internal, in use) |
 | Tool | `kasane_get_output_settings` | Where settings files are saved (the default, the `KASANE` environment variable, whether saving there is allowed) |
 | Tool | `kasane_list_devices` | Connected keyboards (UniqId, etc.) |
 | Tool | `kasane_get_keymap` | The keymap currently loaded on a keyboard (remapped keys only; `all` for everything) |
@@ -26,7 +28,7 @@ Status: v0.1.10 (manual search, read-only tools, settings-file generation).
 | Tool | `kasane_get_settings` | Feature on/off, timing, sharing scope |
 | Tool | `kasane_search_keycodes` | Finds `KC_*` keycodes by part of a name or by scan code |
 | Tool | `kasane_get_file_format` | Describes the settings-file format (`*.kasane.json`) with working examples. Call it before writing a file |
-| Tool | `kasane_validate_keymap` | Checks a `*.kasane.json` without touching any settings (keycodes, number ranges, duplicates, references to missing layers, where each action is allowed, power-key warnings) |
+| Tool | `kasane_validate_keymap` | Checks a `*.kasane.json` without touching any settings (keycodes, where each action is allowed, number ranges, duplicates, references to missing layers, the layers a key override applies to, power-key warnings. Helper, tray and recovery settings are not checked; they only produce a warning) |
 | Tool | `kasane_create_keymap_file` | Saves a validated setting as a new `*.kasane.json` and returns the steps to apply it. The location is chosen with `destination` (`KASANE` needs your permission) |
 | Resource | `kasane-doc://manual/ja/{page}`, `kasane-doc://manual/en/{page}` | A full page of the manual (Japanese, English). Some clients do not let the agent read resources by itself (a person attaches them), so have the agent use `kasane_read_doc` |
 | Resource | `kasane-doc://format/kasane-export` | The settings-file format and examples (same as `kasane_get_file_format`) |

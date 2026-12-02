@@ -1,0 +1,2 @@
+License: invalid
+Flags: 0x00000000

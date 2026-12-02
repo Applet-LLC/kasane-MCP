@@ -1,0 +1,17 @@
+{
+  "Format": "kasane-export",
+  "Version": 1,
+  "Scope": "Keyboard",
+  "Keyboards": [
+    {
+      "Name": "Space を押している間だけ、Ctrl+L を Ctrl+PageUp にする",
+      "Layers": [
+        { "Index": 0, "Keys": { "SC_0039": "LT(1, KC_SPC)" } },
+        { "Index": 1, "Keys": {} }
+      ],
+      "KeyOverrides": [
+        { "Id": 0, "Mods": "MOD_LCTL", "Key": "KC_L", "Replacement": "LCTL(KC_PGUP)", "Layers": [1] }
+      ]
+    }
+  ]
+}
