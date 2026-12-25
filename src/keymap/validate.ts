@@ -1,6 +1,8 @@
 import type { TokenResult } from "../keycodes/index.js";
 import { FORMAT_HINT } from "./format.js";
-import { DANGEROUS_KEYS, MAX_COMBOS, MAX_KEY_OVERRIDES, MAX_LAYERS, MAX_MACROS, MAX_TAPDANCES, checkModMask, checkToken, parseRawScanCode } from "../keycodes/index.js";
+import { validateKanaLayout } from "./kana.js";
+import { MAX_STEPS, measureText, splitText } from "./text.js";
+import { DANGEROUS_KEYS, DEBOUNCE_MS, MAX_COMBOS, MAX_DEBOUNCES, MAX_KEY_OVERRIDES, MAX_LAYERS, MAX_MACROS, MAX_TAPDANCES, checkModMask, checkToken, parseRawScanCode } from "../keycodes/index.js";
 
 export interface Issue {
   level: "error" | "warning";
@@ -15,7 +17,7 @@ export interface ValidationResult {
   hint?: string;
   errors: Issue[];
   warnings: Issue[];
-  summary: { keyboards: number; layers: number; keys: number; macros: number; combos: number; tapDances: number; keyOverrides: number };
+  summary: { keyboards: number; layers: number; keys: number; macros: number; combos: number; tapDances: number; keyOverrides: number; debounces: number; kanaEntries: number };
 }
 
 const SCOPES = ["all", "keyboard", "layer"];
@@ -23,7 +25,7 @@ const SCOPES = ["all", "keyboard", "layer"];
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** *.kasane.json（Format="kasane-export"、Version 1）の中身を、ドライバや設定に触れずに点検する。 */
+/** *.kasane.json（Format="kasane-export"、Version 1 か 2）の中身を、ドライバや設定に触れずに点検する。 */
 export function validateKeymap(input: unknown): ValidationResult {
   const issues: Issue[] = [];
   const err = (path: string, message: string): undefined => {
@@ -34,7 +36,7 @@ export function validateKeymap(input: unknown): ValidationResult {
     issues.push({ level: "warning", path, message });
     return undefined;
   };
-  const summary = { keyboards: 0, layers: 0, keys: 0, macros: 0, combos: 0, tapDances: 0, keyOverrides: 0 };
+  const summary = { keyboards: 0, layers: 0, keys: 0, macros: 0, combos: 0, tapDances: 0, keyOverrides: 0, debounces: 0, kanaEntries: 0 };
 
   let doc: unknown = input;
   if (typeof input === "string") {
@@ -51,7 +53,7 @@ export function validateKeymap(input: unknown): ValidationResult {
   }
 
   if (doc.Format !== "kasane-export") err("Format", 'Format は "kasane-export" にしてください');
-  if (doc.Version !== 1) err("Version", "Version は 1 にしてください（この版が読めるのは 1 まで）");
+  if (doc.Version !== 1 && doc.Version !== 2) err("Version", "Version は 1 にしてください（Physical のキー置換を含むときだけ 2。kasane 1.04 が読めるのは 2 まで）");
   if (typeof doc.Scope !== "string" || !SCOPES.includes(doc.Scope.toLowerCase())) err("Scope", "Scope は All / Keyboard / Layer のいずれかにしてください");
 
   if (!Array.isArray(doc.Keyboards) || doc.Keyboards.length === 0) {
@@ -68,12 +70,15 @@ export function validateKeymap(input: unknown): ValidationResult {
   }
 
   const dangerSeen = new Set<string>();
+  const danger = (path: string, keys: string[]) => {
+    for (const k of keys) if (DANGEROUS_KEYS.has(k)) dangerSeen.add(`${path}: ${k}`);
+  };
   const checkTok = (path: string, value: unknown, opts: { allowEmpty?: boolean } = {}): TokenResult | undefined => {
     if (typeof value !== "string") return err(path, "文字列にしてください");
     if (value === "" && opts.allowEmpty) return undefined;
     const r = checkToken(value);
     if (!r.ok) return err(path, r.error ?? "使えないキーコードです");
-    for (const k of r.baseKeys) if (DANGEROUS_KEYS.has(k)) dangerSeen.add(`${path}: ${k}`);
+    danger(path, r.baseKeys);
     return r;
   };
 
@@ -84,8 +89,46 @@ export function validateKeymap(input: unknown): ValidationResult {
   const restrict = (path: string, r: TokenResult | undefined, allowed: (r: TokenResult) => boolean, what: string) => {
     if (r && !allowed(r)) err(path, `ここには置けません。${what}にしてください（エディタが、読み込み後の適用で断ります）`);
   };
-  const tapOk = (r: TokenResult) => TAP_KINDS.includes(r.kind ?? "");
-  const holdOk = (r: TokenResult) => HOLD_KINDS.includes(r.kind ?? "") || r.fn === "LM";
+  /** タップダンスの 4 つの欄に置けるレイヤー操作（kasane 1.04 以上）。 */
+  const tdLayerOk = (r: TokenResult) => ["TO", "TG", "DF", "OSL"].includes(r.fn ?? "");
+  const tapOk = (r: TokenResult) => TAP_KINDS.includes(r.kind ?? "") || tdLayerOk(r);
+  const holdOk = (r: TokenResult) => HOLD_KINDS.includes(r.kind ?? "") || r.fn === "LM" || tdLayerOk(r);
+  /** null は、項目が無いのと同じ（エディタの書き出しに出る）。 */
+  const given = (v: unknown) => v !== undefined && v !== null;
+
+  /** テキストマクロの出力配列。分からない（自動で決まる）ときは "auto"、組み込み以外は null（点検できない）。 */
+  const checkTextLayout = (kb: Obj, kp: string): { layout: "jis" | "us" | "auto" | null } => {
+    const uses = Array.isArray(kb.Macros) && kb.Macros.some((m: unknown) => isObj(m) && given(m.Text));
+    if (given(kb.TextLayoutFiles)) warn(`${kp}.TextLayoutFiles`, "自作の出力配列の中身は、kasane-MCP では点検しません");
+    if (!given(kb.TextLayout)) return { layout: "auto" };
+    if (typeof kb.TextLayout !== "string") {
+      err(`${kp}.TextLayout`, '"jis"、"us"、"auto" のような文字列にしてください');
+      return { layout: "auto" };
+    }
+    const id = kb.TextLayout.trim().toLowerCase();
+    if (id === "" || id === "auto") return { layout: "auto" };
+    if (id === "jis" || id === "us") return { layout: id };
+    if (uses) warn(`${kp}.TextLayout`, `出力配列「${kb.TextLayout}」は組み込み（jis、us）ではないので、テキストマクロの文字が打てるかを点検できません`);
+    return { layout: null };
+  };
+
+  /** テキストマクロ（kasane 1.04 以上）。エディタが適用のときに断る条件を調べる。 */
+  const checkTextMacro = (e: Obj, p: string, layout: "jis" | "us" | "auto" | null): void => {
+    if (typeof e.Text !== "string") return void err(`${p}.Text`, "文字列にしてください");
+    if (given(e.Keys) && !Array.isArray(e.Keys)) err(`${p}.Keys`, "キーコードの配列にしてください（テキストマクロでは、書かなくてよい）");
+    else if (Array.isArray(e.Keys) && e.Keys.length > 0) warn(`${p}.Keys`, "Text があるので、Keys は使われません");
+    if (e.Text === "") return void warn(`${p}.Text`, "中身が空のマクロです");
+    for (const piece of splitText(e.Text)) danger(`${p}.Text`, piece.baseKeys ?? []);
+    if (layout === null) return;
+    const results = (layout === "auto" ? (["jis", "us"] as const) : [layout]).map((id) => ({ id, ...measureText(e.Text as string, id) }));
+    const chars = (r: { bad: string[] }) => `「${r.bad.join("」「")}」`;
+    const problem = (r: (typeof results)[number]) => (r.bad.length ? `${chars(r)}は、${r.id} の配列では打てません` : r.steps > MAX_STEPS ? `${r.id} の配列では長すぎます（${r.steps} ステップ。上限は ${MAX_STEPS} で、1 文字が 2、Shift が要る文字は 4 を使います）` : null);
+    const problems = results.map(problem).filter((x): x is string => x !== null);
+    if (problems.length === 0) return;
+    const hint = results.some((r) => r.bad.length) ? "。かなや漢字は、テキストマクロでは打てません（ローマ字のキーを Keys に並べます）" : "";
+    if (problems.length === results.length) err(`${p}.Text`, problems[0] + hint);
+    else warn(`${p}.Text`, `${problems[0]}。ユーザーの Windows のキーボード配列を確かめてください`);
+  };
 
   doc.Keyboards.forEach((kb: unknown, ki: number) => {
     const kp = `Keyboards[${ki}]`;
@@ -145,13 +188,18 @@ export function validateKeymap(input: unknown): ValidationResult {
       });
     };
 
+    const { layout: textLayout } = checkTextLayout(kb, kp);
     idList("Macros", MAX_MACROS, macroIds, (e, p) => {
+      if (given(e.Text)) return checkTextMacro(e, p, textLayout);
       if (!Array.isArray(e.Keys)) return err(`${p}.Keys`, "キーコードの配列にしてください");
       if (e.Keys.length === 0) warn(`${p}.Keys`, "中身が空のマクロです");
+      let steps = 0;
       e.Keys.forEach((k: unknown, i: number) => {
         const r = checkTok(`${p}.Keys[${i}]`, k);
         restrict(`${p}.Keys[${i}]`, r, (x) => x.kind === "key" || x.kind === "modded", "キー（KC_*）か、修飾付きキー（LCTL(KC_C) など）");
+        steps += r?.steps ?? 0;
       });
+      if (steps > MAX_STEPS) err(`${p}.Keys`, `長すぎます（${steps} ステップ。上限は ${MAX_STEPS} で、キー 1 つが 2、修飾キー 1 つにつき 2 を使います）`);
     }, () => summary.macros++);
 
     const comboIds = new Set<number>();
@@ -169,8 +217,8 @@ export function validateKeymap(input: unknown): ValidationResult {
     idList("TapDances", MAX_TAPDANCES, tdIds, (e, p) => {
       for (const f of ["SingleTap", "SingleHold", "DoubleTap", "TripleTap"]) {
         const r = checkTok(`${p}.${f}`, e[f] ?? "", { allowEmpty: true });
-        if (f === "SingleHold") restrict(`${p}.${f}`, r, holdOk, "キー（KC_*）、MT(mod,kc)、LT(layer,kc)、修飾付きキー、LM(layer,mod)、MACRO(n)、空欄のどれか。MO(n) などは使えません");
-        else restrict(`${p}.${f}`, r, tapOk, "キー（KC_*）、修飾付きキー（LCTL(KC_C) など）、MACRO(n)、空欄のどれか");
+        if (f === "SingleHold") restrict(`${p}.${f}`, r, holdOk, "キー（KC_*）、MT(mod,kc)、LT(layer,kc)、修飾付きキー、LM(layer,mod)、MACRO(n)、TO/TG/DF/OSL(n)、空欄のどれか（押している間だけレイヤーを切り替えるなら、MO(n) の代わりに LT(n,KC_NO)）");
+        else restrict(`${p}.${f}`, r, tapOk, "キー（KC_*）、修飾付きキー（LCTL(KC_C) など）、MACRO(n)、TO/TG/DF/OSL(n)、空欄のどれか");
         note(`${p}.${f}`, r);
       }
     }, () => summary.tapDances++);
@@ -178,6 +226,8 @@ export function validateKeymap(input: unknown): ValidationResult {
     idList("KeyOverrides", MAX_KEY_OVERRIDES, new Set(), (e, p) => {
       if (typeof e.Mods !== "string" || !checkModMask(e.Mods)) err(`${p}.Mods`, "MOD_LSFT や MOD_LCTL|MOD_LSFT の形にしてください");
       restrict(`${p}.Key`, checkTok(`${p}.Key`, e.Key), (x) => x.kind === "key", "単純なキー（KC_*）");
+      if (e.Physical !== undefined && typeof e.Physical !== "boolean") err(`${p}.Physical`, "true か false にしてください");
+      if (e.Physical === true && doc.Version === 1) err("Version", `押した物理キーで判定するキー置換（${p}.Physical）を含むので、Version を 2 にしてください`);
       const rep = checkTok(`${p}.Replacement`, e.Replacement);
       restrict(`${p}.Replacement`, rep, (x) => ["key", "modded", "macro", "helper", "mark"].includes(x.kind ?? "") || ["OSL", "TG", "TO", "DF"].includes(x.fn ?? ""), "キー（KC_*）、修飾付きキー、MACRO(n)、OSL/TG/TO/DF(n)、HLP(n)、MARK(...) のどれか");
       note(`${p}.Replacement`, rep);
@@ -193,6 +243,30 @@ export function validateKeymap(input: unknown): ValidationResult {
         }
       }
     }, () => summary.keyOverrides++);
+
+    // チャタリング防止（kasane 1.04 以上）。キーは、コンボと同じくスキャンコードで書く。
+    const debounceKeys = new Set<number>();
+    idList("Debounces", MAX_DEBOUNCES, new Set(), (e, p) => {
+      const sc = typeof e.Key === "string" ? parseRawScanCode(e.Key) : null;
+      if (sc === null) err(`${p}.Key`, "キーは SC_XXXX（16進4桁。例: SC_001E）で書きます。KC_ の名前は使えません");
+      else if (sc >> 8 === 0xe1) err(`${p}.Key`, "Pause キーには使えません");
+      else if (e.Disabled !== true) {
+        if (debounceKeys.has(sc)) err(`${p}.Key`, "同じキーが、2 件以上で登録されています");
+        debounceKeys.add(sc);
+      }
+      if (!Number.isInteger(e.TimeMs) || (e.TimeMs as number) < DEBOUNCE_MS.min || (e.TimeMs as number) > DEBOUNCE_MS.max) err(`${p}.TimeMs`, `時間は ${DEBOUNCE_MS.min}〜${DEBOUNCE_MS.max} の整数（ms）です`);
+    }, () => summary.debounces++);
+
+    // かな配列（kasane 1.04 以上）。キーボードに置けるかな配列は、NICOLA を含めて 1 つだけ。
+    if (given(kb.KanaLayout)) {
+      const p = `${kp}.KanaLayout`;
+      if (given(kb.Nicola)) err(p, "Nicola と KanaLayout の両方があります。置けるかな配列は 1 つなので、どちらかを消してください");
+      const kana = validateKanaLayout(kb.KanaLayout, p, err, warn, danger);
+      summary.kanaEntries += kana.entries;
+      if (kana.enabled && kana.layer !== null && kana.layer !== 0 && !usedLayers.some(([, n]) => n === kana.layer))
+        warn(`${p}.Layer`, `レイヤー ${kana.layer} が有効な間だけ働きますが、このファイルに、そのレイヤーへ切り替えるキーがありません。読み込んだあと、エディタの「設定...」の「かな配列」タブで「IME 連動」を使うよう、ユーザーに伝えてください`);
+    }
+    if (given(kb.Nicola)) warn(`${kp}.Nicola`, "NICOLA（親指シフト）の設定は、kasane-MCP では点検しません。エディタで確かめてください");
 
     if (Array.isArray(kb.Layers) && kb.Layers.length > 0) {
       const count = Math.max(...kb.Layers.map((l: unknown) => (isObj(l) && Number.isInteger(l.Index) ? (l.Index as number) + 1 : 0)));

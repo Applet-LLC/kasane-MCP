@@ -6,6 +6,8 @@ export const MAX_MACROS = 128;
 export const MAX_COMBOS = 16;
 export const MAX_TAPDANCES = 16;
 export const MAX_KEY_OVERRIDES = 128;
+export const MAX_DEBOUNCES = 16;
+export const DEBOUNCE_MS = { min: 5, max: 200 } as const;
 
 const BASE = new Map<string, number>(BASE_KEYS);
 
@@ -14,6 +16,8 @@ export const DANGEROUS_KEYS = new Set(["KC_PWR", "KC_SYSTEM_POWER", "KC_SLEP", "
 
 const MOD_BITS = new Set(["MOD_LCTL", "MOD_LSFT", "MOD_LALT", "MOD_LGUI", "MOD_RCTL", "MOD_RSFT", "MOD_RALT", "MOD_RGUI"]);
 const MOD_FUNCS = new Set(["LCTL", "LSFT", "LALT", "LGUI", "RCTL", "RSFT", "RALT", "RGUI", "C", "S", "A", "G"]);
+
+const MOD_ALIAS: Record<string, string> = { C: "LCTL", S: "LSFT", A: "LALT", G: "LGUI" };
 
 export type TokenKind = "none" | "transparent" | "key" | "modded" | "layer" | "mod-tap" | "layer-tap" | "macro" | "tapdance" | "helper" | "mark" | "oneshot-mod";
 
@@ -25,7 +29,11 @@ export interface TokenResult {
   /** 参照する番号（MACRO / TAPDANCE）。 */
   macroId?: number;
   tapDanceId?: number;
-  /** 切り替え先のレイヤー番号（MO / TG / LT など）。 */
+  /** キーか修飾付きキーの、キーのスキャンコード。 */
+  scanCode?: number;
+  /** キーか修飾付きキーを 1 回打つ手順の数（キー 1 つで 2、修飾 1 つにつき 2）。 */
+  steps?: number;
+  /** 切り替え先のレイヤー番号（MO / TG / LT、MARK の第 2 引数など）。 */
   layerRef?: number;
   /** MO / LM / OSL など、関数の形のときの関数名（修飾付きキー LCTL(...) などは含まない）。 */
   fn?: string;
@@ -79,20 +87,20 @@ function checkTokenInner(raw: string): TokenResult {
   if (token === "KC_NO" || token === "XXXXXXX") return { ok: true, kind: "none", baseKeys: [] };
 
   const bk = baseKey(token);
-  if (bk) return { ok: true, kind: "key", baseKeys: [bk.name] };
+  if (bk) return { ok: true, kind: "key", baseKeys: [bk.name], scanCode: bk.sc, steps: 2 };
 
   // 修飾付きキー: LCTL(KC_C)、C(S(KC_T)) など
   let cur = token;
-  let mods = 0;
+  const mods = new Set<string>();
   for (let depth = 0; depth < 8; depth++) {
     const c = splitCall(cur);
     if (!c || !MOD_FUNCS.has(c.name)) break;
-    mods++;
+    mods.add(MOD_ALIAS[c.name] ?? c.name);
     cur = c.args.replace(/ /g, "");
   }
-  if (mods > 0) {
+  if (mods.size > 0) {
     const inner = baseKey(cur);
-    return inner ? { ok: true, kind: "modded", baseKeys: [inner.name] } : fail(`修飾キーの中身「${cur}」は、使えるキーではありません`);
+    return inner ? { ok: true, kind: "modded", baseKeys: [inner.name], scanCode: inner.sc, steps: 2 + 2 * mods.size } : fail(`修飾キーの中身「${cur}」は、使えるキーではありません`);
   }
 
   const call = splitCall(token);
@@ -119,7 +127,9 @@ function checkTokenInner(raw: string): TokenResult {
     case "OSM":
       return parts.length === 1 && parts[0].split("|").every((m) => MOD_BITS.has(m)) ? { ok: true, kind: "oneshot-mod", baseKeys: [] } : fail("OSM(MOD_LSFT) の形で書きます");
     case "MARK":
-      return parts.length === 1 && ["on", "off", "toggle"].includes(parts[0]) ? { ok: true, kind: "mark", baseKeys: [] } : fail("MARK(on|off|toggle) の形で書きます");
+      if (parts.length > 2 || !["on", "off", "toggle"].includes(parts[0])) return fail("MARK(on|off|toggle) か、MARK(toggle, レイヤー番号) の形で書きます");
+      if (parts.length === 1) return { ok: true, kind: "mark", baseKeys: [] };
+      return layer(parts[1]) === null ? fail(layerErr) : { ok: true, kind: "mark", baseKeys: [], layerRef: layer(parts[1])! };
     case "MT": {
       if (parts.length !== 2 || !MOD_BITS.has(parts[0])) return fail("MT(MOD_LCTL, KC_A) の形で書きます");
       const k = baseKey(parts[1]);

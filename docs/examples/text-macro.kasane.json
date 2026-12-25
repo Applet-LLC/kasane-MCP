@@ -1,0 +1,27 @@
+{
+  "Format": "kasane-export",
+  "Version": 1,
+  "Scope": "Keyboard",
+  "Keyboards": [
+    {
+      "Name": "Ctrl+2 でメールアドレスを打つ",
+      "Macros": [
+        {
+          "Id": 0,
+          "Text": "user@example.com{KC_ENTER}"
+        }
+      ],
+      "MacroNames": {
+        "0": "メールアドレス"
+      },
+      "KeyOverrides": [
+        {
+          "Id": 0,
+          "Mods": "MOD_LCTL",
+          "Key": "KC_2",
+          "Replacement": "MACRO(0)"
+        }
+      ]
+    }
+  ]
+}

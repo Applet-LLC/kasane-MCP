@@ -107,19 +107,29 @@ VM からはユーザーのパソコンの `C:\Program Files\applet\kasane\manua
 取得元は、公式の Web 版マニュアルのみです: https://appletllc.com/web/kasane-doc/ （日本語は `ja/`、英語は `en/`）
 
 ```sh
+BASE=~/workspace/custom-connectors/custom.kasane-mcp/kasane-home
+NEW=$BASE/manual.new
+OK=1
+rm -rf "$NEW"   # 前回、途中で止まったときの残り
 for L in ja en; do
-  DEST=~/workspace/custom-connectors/custom.kasane-mcp/kasane-home/manual/$L
-  mkdir -p "$DEST" && cd "$DEST"
-  curl -sL "https://appletllc.com/web/kasane-doc/$L/index.html" -o index.html
+  mkdir -p "$NEW/$L" && cd "$NEW/$L"
+  curl -fsSL "https://appletllc.com/web/kasane-doc/$L/index.html" -o index.html || { OK=0; break; }
   for f in $(grep -o 'href="[^"]*\.html"' index.html | sed 's/href="//;s/"//' | grep -v '^\.\.' | sort -u); do
     [ "$f" = "index.html" ] && continue
-    curl -sL "https://appletllc.com/web/kasane-doc/$L/$f" -o "$f"
+    curl -fsSL "https://appletllc.com/web/kasane-doc/$L/$f" -o "$f" || OK=0
   done
   ls *.html
 done
+cd "$BASE"
+# すべて取得できたときだけ、入れ替える
+if [ "$OK" = 1 ]; then
+  rm -rf manual && mv manual.new manual && echo "入れ替えました"   # manual は、この手順で取得した写しだけが入るフォルダー
+else
+  echo "取得できないファイルがありました。前の写しは、そのまま残っています"
+fi
 ```
 
-ファイルの一覧は、index.html のリンクから作っています。章が増減しても、そのまま使えます（現在は、言語ごとに、index.html を含めて 21 ファイル）。
+ファイルの一覧は、index.html のリンクから作っています。章が増減しても、そのまま使えます（現在は、言語ごとに、index.html を含めて 22 ファイル）。新しいフォルダーに取得してから入れ替えるのは、章の番号が変わったとき、古い名前のファイルが残って、検索に古い内容が混ざるのを防ぐためです。
 
 次に、手順 2 で作った client.py に、KASANE_HOME の既定値を足してください（`ENTRY = ...` の行の直後に入れます。環境変数で明示した場合は、そちらが優先されます）。
 
@@ -131,13 +141,13 @@ os.environ.setdefault("KASANE_HOME", os.path.normpath(
 注意（ユーザーへの報告で間違えないこと）:
 
 - これは Web 版マニュアルの**写し（スナップショット）**です。内容の版は Web 版のもので、ユーザーのパソコンに入っている kasane の版とずれることがあります。マニュアルが更新されたら、上の取得コマンドを再実行して、取り直してください。
-- この設定をすると、`kasane_status` の kasaneVersion が、マニュアル表紙の版（現在は 1.02）を返すようになります。これはマニュアルからの検出です。**kasane 本体が VM に入ったわけではありません。** keymapToolFound は false のままで、`kasane_list_devices`、`kasane_get_keymap`、`kasane_get_layer_state`、`kasane_get_settings` は、引き続き使えません。
+- この設定をすると、`kasane_status` の kasaneVersion が、マニュアル表紙の版（現在は 1.04）を返すようになります。これはマニュアルからの検出です。**kasane 本体が VM に入ったわけではありません。** keymapToolFound は false のままで、`kasane_list_devices`、`kasane_get_keymap`、`kasane_get_layer_state`、`kasane_get_settings` は、引き続き使えません。
 
 ## 手順 3: 検証する（すべて通ってから「導入できた」と伝える）
 
 ```sh
 python3 ~/workspace/custom-connectors/custom.kasane-mcp/bin/client.py list-tools
-# -> tools が 16 個返ること（0.2.0時点。将来の版で増減した場合は、
+# -> tools が 16 個返ること（0.3.0時点。将来の版で増減した場合は、
 #     その版の個数を正とし、減っている場合のみ異常として報告すること）
 
 python3 ~/workspace/custom-connectors/custom.kasane-mcp/bin/client.py call-tool \
@@ -190,7 +200,7 @@ kasane_get_license_status / kasane_get_priority_status
 ## マニュアルミラー
 - 置き場所: ~/workspace/custom-connectors/custom.kasane-mcp/kasane-home/manual/（ja と en）
 - 取得元: https://appletllc.com/web/kasane-doc/
-  （スナップショット: <取得した日>、表紙の版: <例: 1.02>）
+  （スナップショット: <取得した日>、表紙の版: <例: 1.04>）
 - client.py が、KASANE_HOME の既定値としてこの場所を渡す。
 - kasane_status の kasaneVersion は、マニュアル表紙からの検出値で、
   kasane 本体が VM にあるわけではない。
@@ -209,4 +219,6 @@ kasane_get_license_status / kasane_get_priority_status
 2. 設定を作り、`kasane_validate_keymap` で検証する
 3. `kasane_create_keymap_file` で *.kasane.json を作り、**ファイル自体をユーザーに渡す**
 4. 反映はユーザーが Windows の kasane エディタで
-   「インポート／エクスポート...」→「インポート」から読み込む。ここは自動化しない
+   「エクスポート／インポート...」→「インポート」→「形式」の「kasane の設定ファイル...」→「開く」で読み込む。ここは自動化しない
+5. VM からは、ユーザーの kasane の版が分からない。フリー版の場合は、適用すると、接続中のすべてのキーボードに
+   同じ設定が入ることを伝える（特定のキーボードだけを変えたいと頼まれたら、作る前に確かめる）

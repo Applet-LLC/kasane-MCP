@@ -1,0 +1,17 @@
+{
+  "Format": "kasane-export",
+  "Version": 1,
+  "Scope": "Keyboard",
+  "Keyboards": [
+    {
+      "Name": "A のキーのチャタリング防止",
+      "Debounces": [
+        {
+          "Id": 0,
+          "Key": "SC_001E",
+          "TimeMs": 30
+        }
+      ]
+    }
+  ]
+}

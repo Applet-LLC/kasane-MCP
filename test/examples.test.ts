@@ -10,7 +10,10 @@ const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "docs"
 const files = readdirSync(dir).filter((f) => f.endsWith(".kasane.json"));
 
 describe("docs/examples の設定ファイル（案内ドキュメントに載せている例）", () => {
-  it("例が4つある", () => expect(files.length).toBe(4));
+  it("例が7つある（kasane_get_file_format の例と、同じ数）", () => {
+    expect(files.length).toBe(7);
+    expect(EXAMPLES.map((e) => e.file).sort()).toEqual([...files].sort());
+  });
   it.each(files)("%s は、エラーも警告もなく通る", (f) => {
     const r = validateKeymap(readFileSync(path.join(dir, f), "utf8"));
     expect(r.errors).toEqual([]);
@@ -27,7 +30,7 @@ describe("kasane_get_file_format の例", () => {
   });
 
   it("書式の説明に、必須の項目と、各機能の書き方が入っている", () => {
-    for (const w of ["Format", "Version", "Scope", "Keyboards", "Layers", "Macros", "Combos", "TapDances", "KeyOverrides", "SC_XXXX", "MO(n)", "LT(n, KC_SPC)", "追加", "置き換え"]) {
+    for (const w of ["Format", "Version", "Scope", "Keyboards", "Layers", "Macros", "Combos", "TapDances", "KeyOverrides", "Text", "TextLayout", "Physical", "Debounces", "KanaLayout", "MARK(", "フリー版", "SC_XXXX", "MO(n)", "LT(n, KC_SPC)", "追加", "置き換え"]) {
       expect(FORMAT_REFERENCE).toContain(w);
     }
     expect(renderFormat()).toContain("## 動く例");

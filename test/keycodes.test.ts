@@ -3,10 +3,10 @@ import { checkToken, nameForScanCode, searchKeycodes } from "../src/keycodes/ind
 import { validateKeymap } from "../src/keymap/validate.js";
 
 describe("checkToken", () => {
-  it.each(["KC_A", "KC_CAPS", "KC_TRNS", "KC_NO", "MO(1)", "TG(15)", "LT(2, KC_ENT)", "MT(MOD_LCTL, KC_A)", "LCTL(KC_C)", "C(S(KC_T))", "MACRO(127)", "TAPDANCE(15)", "HLP(0x10)", "SC_E01D", "LM(1, MOD_LCTL|MOD_LSFT)", "MARK(toggle)", "OSM(MOD_LSFT)"])("%s は有効", (t) => {
+  it.each(["KC_A", "KC_CAPS", "KC_TRNS", "KC_NO", "MO(1)", "TG(15)", "LT(2, KC_ENT)", "MT(MOD_LCTL, KC_A)", "LCTL(KC_C)", "C(S(KC_T))", "MACRO(127)", "TAPDANCE(15)", "HLP(0x10)", "SC_E01D", "LM(1, MOD_LCTL|MOD_LSFT)", "MARK(toggle)", "MARK(on, 0)", "MARK(toggle, 15)", "OSM(MOD_LSFT)"])("%s は有効", (t) => {
     expect(checkToken(t).ok).toBe(true);
   });
-  it.each(["", "KC_NOPE", "MO(16)", "MO(-1)", "MO()", "MACRO(128)", "TAPDANCE(16)", "LT(1)", "MT(KC_A, KC_B)", "FOO(1)", "SC_0000", "SC_E100", "SC_12", "LCTL(NOPE)", "HLP(70000)"])("%j は無効", (t) => {
+  it.each(["", "KC_NOPE", "MO(16)", "MO(-1)", "MO()", "MACRO(128)", "TAPDANCE(16)", "LT(1)", "MT(KC_A, KC_B)", "FOO(1)", "SC_0000", "SC_E100", "SC_12", "LCTL(NOPE)", "HLP(70000)", "MARK(toggle, 16)", "MARK(1)", "MARK(on, 1, 2)"])("%j は無効", (t) => {
     expect(checkToken(t).ok).toBe(false);
   });
   it("参照する番号を返す", () => {
@@ -47,7 +47,7 @@ describe("validateKeymap", () => {
     expect(validateKeymap("{").errors[0].message).toContain("JSON");
   });
   it("Format・Version・Scope を点検する", () => {
-    const r = validateKeymap({ ...base(), Format: "x", Version: 2, Scope: "Nope" });
+    const r = validateKeymap({ ...base(), Format: "x", Version: 3, Scope: "Nope" });
     expect(r.errors.map((e) => e.path).sort()).toEqual(["Format", "Scope", "Version"]);
   });
   it("存在しないキーコードと、不正なキー名を指摘する", () => {

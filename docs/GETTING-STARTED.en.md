@@ -108,9 +108,9 @@ In a conversation where kasane-MCP is enabled, ask:
 
 If it returns whether kasane is installed, its version and the number of connected keyboards, it works. If it says "the license is not valid" or "0 keyboards", the license may not be activated yet. Enter your license key in License Manager. While the license is not valid, no keyboards are listed.
 
-With the Free edition, it says "This is the Free edition. The same settings apply to all connected keyboards." You cannot give each keyboard its own settings in the Free edition.
+With the Free edition, it says so, and that all keyboards share the same settings. You cannot give each keyboard its own settings in the Free edition.
 
-kasane-MCP supports kasane 1.03 or later.
+kasane-MCP supports kasane 1.04 or later.
 
 ## Asking for settings
 
@@ -139,7 +139,7 @@ A kasane "macro" types a sequence of keys in order. In this example it creates a
 
 - With the IME on, pressing it enters "ありがとうございます". Press Enter to confirm.
 - One macro holds up to 64 steps. A key uses 2 steps, so you can type about 32 keys. Long text does not fit.
-- A macro can contain only keycodes, not Japanese characters themselves. This example assumes romaji input. If you use kana input, the same keys produce different characters.
+- A macro cannot contain Japanese characters themselves. This example assumes romaji input. If you use kana input, the same keys produce different characters.
 
 ### Example C: arrow keys with Space + H J K L
 
@@ -152,12 +152,12 @@ While Space is held down, a different layer is active. A short press is a normal
 Import the file the agent saved in the kasane editor.
 
 1. Open the editor. To apply to the keyboard, it must be running as administrator.
-2. Press "Import / Export..." at the bottom of the window and choose the "Import" tab.
-3. With "Choose File...", pick the file the agent told you about.
-4. For the import mode, choose **"Add"**. It keeps your current settings and only adds the contents of this file. **"Replace" rebuilds the selected items and resets keys that are not in the file to their defaults.** Use it only to swap the whole setting.
-5. Match the keyboards in the file to your connected keyboards (they are assigned automatically).
+2. Select the keyboard to receive the settings. If you see "These settings are shared with …", press the button that opens that keyboard to switch to the main keyboard.
+3. Press "Export / Import..." at the bottom of the window and choose the "Import" tab.
+4. Under "Format", choose "kasane settings file...", press "Open", and pick the file the agent told you about.
+5. For the import mode, choose **"Add"**. It keeps your current settings and only adds the contents of this file. **"Replace" rebuilds the selected items and resets keys that are not in the file to their defaults.** Use it only to swap the whole setting.
 6. Press "Preview" to see the result. If it is fine, press "Import".
-7. Finally, press "Apply to keyboard (ON)". Only now does the keyboard's behavior change.
+7. Finally, press "Apply to keyboard (ON)". Only now does the keyboard's behavior change. In the Free edition, every connected keyboard gets the same settings.
 
 Before importing, export your current settings with "Export" as a precaution. Then you can always go back.
 

@@ -8,7 +8,7 @@ import path from "node:path";
  */
 
 /** 読み取りだけのコマンド（デバイスを指定するもの）。書き込み系（--set-*、--on、--off、--apply* など）は入れない。 */
-export const DEVICE_READ_COMMANDS = ["--get", "--get-layer-state", "--get-features", "--get-scope", "--get-config"] as const;
+export const DEVICE_READ_COMMANDS = ["--get", "--get-layer-state", "--get-features", "--get-scope", "--get-config", "--get-debounce"] as const;
 export type DeviceReadCommand = (typeof DEVICE_READ_COMMANDS)[number];
 
 /** 読み取りだけのコマンド（デバイスを指定しないもの。ドライバ全体の状態）。kasane 1.03 で追加された。 */
@@ -85,6 +85,10 @@ export class KeymapTool {
   }
   async config(id: string) {
     return parseConfig(await this.deviceRead("--get-config", id));
+  }
+  /** チャタリング防止。1.04 より古いドライバでは、KeymapToolError になる。 */
+  async debounce(id: string) {
+    return parseDebounce(await this.deviceRead("--get-debounce", id));
   }
   async keymap(id: string) {
     return parseKeymap(await this.deviceRead("--get", id));
@@ -253,7 +257,8 @@ export function parseLayerState(text: string) {
     active: /Active=(0x[0-9A-Fa-f]+)/.exec(text)?.[1],
     app: /App=(0x[0-9A-Fa-f]+)/.exec(text)?.[1],
     layerMap: a.LayerMap === "ON",
-    nicola: a.NICOLA === "ON",
+    // KeymapTool の表記は NICOLA= のままだが、1.04 からは、NICOLA を含むかな配列全般の判定が有効か。
+    kanaLayout: a.NICOLA === "ON",
   };
 }
 
@@ -277,7 +282,31 @@ export function parseConfig(text: string) {
     mode: a.mode,
     quicktap: a.quicktap,
     ttcount: a.ttcount === undefined ? undefined : Number(a.ttcount),
+    /** 離した修飾キーを、押し直すまでの待ち（"600ms"、"off" など。1.04 以上）。 */
+    repress: a.repress,
   };
+}
+
+export interface DebounceEntry {
+  id: number;
+  /** 対象の物理キーのスキャンコード（"0x001E"）。 */
+  scanCode: string;
+  timeMs: number;
+  /** 捨てた押下の数。 */
+  dropped: number;
+  /** 捨てた押下の、いちばん短い間隔（ms）。まだ捨てていなければ null。 */
+  shortestMs: number | null;
+}
+
+/** KeymapTool --get-debounce の出力（1.04 以上）。 */
+export function parseDebounce(text: string): DebounceEntry[] {
+  return text
+    .split(/\r?\n/)
+    .filter((l) => /^Id=\d+ ScanCode=/.test(l))
+    .map((l) => {
+      const a = kv(l);
+      return { id: Number(a.Id), scanCode: a.ScanCode, timeMs: Number(a.TimeMs), dropped: Number(a.Dropped), shortestMs: a.ShortestMs === undefined ? null : Number(a.ShortestMs) };
+    });
 }
 
 export const ACTION_TYPES: Record<number, string> = {

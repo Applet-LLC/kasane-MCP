@@ -1,0 +1,2 @@
+Id=0 ScanCode=0x001E TimeMs=30 Dropped=4 ShortestMs=7.250
+Id=3 ScanCode=0xE01D TimeMs=50 Dropped=0

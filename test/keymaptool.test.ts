@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { GLOBAL_READ_COMMANDS, KeymapTool, KeymapToolError, parseKeymap, parseLicenseStatus, parseList, parsePriorityStatus, type Runner } from "../src/adapters/keymaptool.js";
+import { GLOBAL_READ_COMMANDS, KeymapTool, KeymapToolError, parseConfig, parseDebounce, parseKeymap, parseLicenseStatus, parseList, parsePriorityStatus, type Runner } from "../src/adapters/keymaptool.js";
 
 const fx = (name: string) => readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "keymaptool", name), "utf8");
 
@@ -91,6 +91,20 @@ describe("parseKeymap（実機の出力）", () => {
   });
 });
 
+describe("parseConfig と parseDebounce（1.04）", () => {
+  it("離した修飾キーを、押し直すまでの待ち（実機の出力）", () => {
+    expect(parseConfig(fx("get-config.txt"))).toMatchObject({ tapTermMs: 200, repress: "600ms", ttcount: 5 });
+  });
+  it("チャタリング防止の登録なし（実機の出力）", () => expect(parseDebounce("UniqId=55F70000: (no debounce entries)\n")).toEqual([]));
+  // 登録ありの出力は、KeymapTool の Main.cpp の printf の書式どおりに作った。
+  it("チャタリング防止の登録あり", () => {
+    expect(parseDebounce(fx("get-debounce.txt"))).toEqual([
+      { id: 0, scanCode: "0x001E", timeMs: 30, dropped: 4, shortestMs: 7.25 },
+      { id: 3, scanCode: "0xE01D", timeMs: 50, dropped: 0, shortestMs: null },
+    ]);
+  });
+});
+
 describe("KeymapTool の呼び出し", () => {
   const calls: string[][] = [];
   const run: Runner = async (_exe, args) => {
@@ -102,7 +116,7 @@ describe("KeymapTool の呼び出し", () => {
   it("読み取りコマンドを引数つきで起動する", async () => {
     const s = await tool.layerState("55F70000");
     expect(calls.at(-1)).toEqual(["--get-layer-state", "55F70000"]);
-    expect(s).toMatchObject({ uniqId: "55F70000", layerMap: true, nicola: false });
+    expect(s).toMatchObject({ uniqId: "55F70000", layerMap: true, kanaLayout: false });
   });
   it("不正な UniqId は、起動せずに拒否する", async () => {
     const before = calls.length;

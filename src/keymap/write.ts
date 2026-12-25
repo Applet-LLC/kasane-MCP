@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { applyNote, type Edition } from "./edition.js";
 import { validateKeymap, type Issue, type ValidationResult } from "./validate.js";
 
 export function defaultOutputDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -63,16 +64,22 @@ function safeParse(s: string): unknown {
 
 export type { Issue };
 
-/** 保存したあとに、ユーザーがエディタでやる手順（マニュアル 14-import-export に沿う）。 */
-export function importSteps(file: string): string[] {
-  return [
-    "（念のため）エディタの下の「インポート／エクスポート...」の「エクスポート」で、今の設定を書き出して、バックアップを取っておく。",
-    `エディタの下の「インポート／エクスポート...」を開き、「インポート」タブの「ファイルを選ぶ...」で、次のファイルを選ぶ: ${file}`,
-    "「読み込む項目」を選び、読み込み方を選ぶ。今の設定に、この変更だけを足すときは「追加」（ほかのキーは、今のまま残る）。「置き換え」は、選んだ項目を、このファイルの内容で作り直す（ファイルに無いキーは、初期状態に戻る）ので、設定全体を入れ替えるときだけ使う。",
-    "ファイルの中のキーボードを、接続中のキーボードに対応づける（自動で割り当てられる。合わないときは画面で選ぶ）。",
-    "「内容確認」を押して、結果を確かめる。問題がなければ「読み込む」を押す。",
-    "最後に「キーボードに適用(ON)」を押す。ここで初めて、キーボードの動きが変わる。",
+/** 保存したあとに、ユーザーがエディタでやる手順（kasane 1.04 の画面。マニュアル 13-settings の「メインのキーボード」と 14-import-export に沿う）。 */
+export function importSteps(file: string, opts: { edition?: Edition; scope?: string } = {}): string[] {
+  const scope = (opts.scope ?? "Keyboard").toLowerCase();
+  const steps = [
+    "エディタを開き、設定を入れるキーボードを選ぶ。「この設定は「…」と共有しています。」と出たら、「「…」を開く」を押して、メインのキーボードに切り替える（メイン以外では、インポートも適用もできない）。",
+    "（念のため）エディタの下の「エクスポート／インポート...」の「エクスポート」タブで、今の設定を書き出して、バックアップを取っておく。",
+    `「インポート」タブで、「形式」の「kasane の設定ファイル...」を選んで「開く」を押し、次のファイルを選ぶ: ${file}`,
   ];
+  const mode =
+    "「読み込む項目」を確かめ、読み込み方を選ぶ。今の設定に、この変更だけを足すときは「追加」（ほかのキーは、今のまま残る）。「置き換え」は、選んだ項目を、このファイルの内容で作り直す（ファイルに無いキーは、初期状態に戻る）ので、設定全体を入れ替えるときだけ使う。";
+  if (scope === "layer") steps.push("「行き先」で、新しいレイヤーとして追加するか、どのレイヤーを上書きするかを選ぶ。");
+  else steps.push(mode);
+  if (scope === "all") steps.push("ファイルの中の設定を、どのキーボードに読み込むかを確かめて、「読み込む」を押す（全体一括のファイルでは、「内容確認」は使えない）。");
+  else steps.push("「内容確認」を押して、結果を確かめる。問題がなければ「読み込む」を押す。");
+  steps.push(`最後に「キーボードに適用(ON)」を押す。ここで初めて、キーボードの動きが変わる。${applyNote(opts.edition ?? "unknown")}`);
+  return steps;
 }
 
 export const EMERGENCY_NOTE =

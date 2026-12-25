@@ -1,0 +1,27 @@
+{
+  "Format": "kasane-export",
+  "Version": 2,
+  "Scope": "Keyboard",
+  "Keyboards": [
+    {
+      "Name": "^ のキーを刻印どおりにする（JIS キーボード、US 配列の Windows）",
+      "Layers": [
+        {
+          "Index": 0,
+          "Keys": {
+            "SC_000D": "LSFT(KC_6)"
+          }
+        }
+      ],
+      "KeyOverrides": [
+        {
+          "Id": 0,
+          "Mods": "MOD_LSFT",
+          "Key": "KC_EQUAL",
+          "Physical": true,
+          "Replacement": "LSFT(KC_GRAVE)"
+        }
+      ]
+    }
+  ]
+}

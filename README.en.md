@@ -6,7 +6,9 @@ An MCP server that creates settings files for [kasane](https://appletllc.com/%e3
 
 Import a created settings file in the kasane editor, and it is applied to kasane's settings.
 
-Status: v0.2.0 (manual search, read-only tools, settings-file generation). Supports kasane **1.03 or later**.
+Status: v0.3.0 (manual search, read-only tools, settings-file generation). Supports kasane **1.04 or later**. kasane 1.03 has different screen names and fewer settings, so either update kasane or change `kasane-mcp` to `kasane-mcp@0.2.0` in the registration.
+
+All tools also work with the Free edition of kasane. The Free edition has one set of settings for all keyboards, so applying a created file gives every connected keyboard the same settings.
 
 > **Note on language:** the tool descriptions, tool results and prompts of this server are written in Japanese. The manual can be searched and read in both Japanese and English (the `language` option; the CLI tutorial exists only in Japanese). Your agent can translate for you. The editor's screen names quoted in this document are the ones shown in the English UI.
 
@@ -24,12 +26,12 @@ Status: v0.2.0 (manual search, read-only tools, settings-file generation). Suppo
 | Tool | `kasane_get_output_settings` | Where settings files are saved (the default, the `KASANE` environment variable, whether saving there is allowed) |
 | Tool | `kasane_list_devices` | Connected keyboards (UniqId, etc.) |
 | Tool | `kasane_get_keymap` | The keymap currently loaded on a keyboard (remapped keys only; `all` for everything) |
-| Tool | `kasane_get_layer_state` | Active layers, remapping ON/OFF, NICOLA |
-| Tool | `kasane_get_settings` | Feature on/off, timing, sharing scope |
+| Tool | `kasane_get_layer_state` | Active layers, remapping ON/OFF, whether kana-layout processing (including NICOLA) is ON |
+| Tool | `kasane_get_settings` | Feature on/off, timing, debounce (registered keys and how many presses were dropped), sharing scope |
 | Tool | `kasane_search_keycodes` | Finds `KC_*` keycodes by part of a name or by scan code |
 | Tool | `kasane_get_file_format` | Describes the settings-file format (`*.kasane.json`) with working examples. Call it before writing a file |
-| Tool | `kasane_validate_keymap` | Checks a `*.kasane.json` without touching any settings (keycodes, where each action is allowed, number ranges, duplicates, references to missing layers, the layers a key override applies to, power-key warnings. Helper, tray and recovery settings are not checked; they only produce a warning) |
-| Tool | `kasane_create_keymap_file` | Saves a validated setting as a new `*.kasane.json` and returns the steps to apply it. The location is chosen with `destination` (`KASANE` needs your permission) |
+| Tool | `kasane_validate_keymap` | Checks a `*.kasane.json` without touching any settings (keycodes, where each action is allowed, number ranges, duplicates, references to missing layers, the layers a key override applies to, the characters and length of text macros, debounce, kana layouts, power-key warnings. Helper, tray, NICOLA and recovery settings are not checked; they only produce a warning) |
+| Tool | `kasane_create_keymap_file` | Saves a validated setting as a new `*.kasane.json` and returns the steps to apply it and which keyboards it affects. The location is chosen with `destination` (`KASANE` needs your permission) |
 | Resource | `kasane-doc://manual/ja/{page}`, `kasane-doc://manual/en/{page}` | A full page of the manual (Japanese, English). Some clients do not let the agent read resources by itself (a person attaches them), so have the agent use `kasane_read_doc` |
 | Resource | `kasane-doc://format/kasane-export` | The settings-file format and examples (same as `kasane_get_file_format`) |
 | Resource | `kasane-doc://cli-tutorial` | The KeymapTool (CLI) tutorial |
@@ -65,16 +67,17 @@ This server only creates the file. You apply it to the keyboard yourself.
 
 1. Ask the agent, for example, "Make Caps Lock a left Ctrl."
 2. The agent creates a `*.kasane.json` (by default in `Documents\kasane-mcp\`; change it with the `KASANE_MCP_OUTPUT_DIR` environment variable).
-3. In the kasane editor, press "Import / Export..." at the bottom, open the "Import" tab, and choose the file.
-4. For the import mode, choose "Add" to only add to the current settings ("Replace" resets keys that are not in the file to their defaults). Check the result with "Preview", then press "Import".
-5. Press "Apply to keyboard (ON)".
+3. In the kasane editor, select the keyboard to receive the settings. If you see "These settings are shared with …", press the button that opens that keyboard to switch to the main keyboard.
+4. Press "Export / Import..." at the bottom and open the "Import" tab. Under "Format", choose "kasane settings file...", press "Open", and pick the file.
+5. For the import mode, choose "Add" to only add to the current settings ("Replace" resets keys that are not in the file to their defaults). Check the result with "Preview", then press "Import".
+6. Press "Apply to keyboard (ON)". Keyboards that share the settings (in the Free edition, every connected keyboard) get the same settings.
 
 The files it creates are run through the editor's own import code (`PortableIO` and `PortableImporter`) to confirm that they load. When saving, it never overwrites a file and never writes outside the output folder.
 
 ## Where settings files are saved
 
 - **By default**, in `Documents\kasane-mcp\`. Use the `KASANE_MCP_OUTPUT_DIR` environment variable to choose another folder.
-- It can also save into `kasane-mcp\` under **kasane's settings folder** (the `KASANE` environment variable). `KASANE` is read from the process environment. If your MCP client passes only a filtered set of environment variables, it is read, read-only, from the Windows registry (the user's value first, then the machine-wide one). The editor's import and export screens open in the settings folder by default, so the files are easy to find there. This works **only when you allow it**: add an `env` entry to the kasane section of your MCP configuration. The agent cannot change this permission.
+- It can also save into `kasane-mcp\` under **kasane's settings folder** (the `KASANE` environment variable). `KASANE` is read from the process environment. If your MCP client passes only a filtered set of environment variables, it is read, read-only, from the Windows registry (the user's value first, then the machine-wide one). The editor's import screen first opens `_imports\kasane` under the settings folder, so go up two folders to find `kasane-mcp`. This works **only when you allow it**: add an `env` entry to the kasane section of your MCP configuration. The agent cannot change this permission.
 
   ```json
   "kasane": {
@@ -99,6 +102,12 @@ The files it creates are run through the editor's own import code (`PortableIO` 
 
 ```
 node tools/gen-keycodes.mjs <kasane>\driver\KeymapTool\KeycodeTable.cpp
+```
+
+The character tables for text macros, `src/keymap/textlayouts.ts`, are generated from kasane's `kasane\Keycodes\TextLayouts` with `tools/gen-textlayouts.mjs`:
+
+```
+node tools/gen-textlayouts.mjs <kasane>\kasane\Keycodes\TextLayouts
 ```
 
 ## Development

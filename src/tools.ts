@@ -7,6 +7,7 @@ import { validateKeymap } from "./keymap/validate.js";
 import { renderFormat } from "./keymap/format.js";
 
 const FORMAT_URI = "kasane-doc://format/kasane-export";
+import { FREE_NOTE, editionOf, readEdition, readSharing, sharingNote, sharingWarnings } from "./keymap/edition.js";
 import { EMERGENCY_NOTE, createKeymapFile, importSteps } from "./keymap/write.js";
 import { ALLOW_ENV, outputSettings, resolveDestination } from "./keymap/output.js";
 import { NAME, VERSION } from "./version.js";
@@ -16,7 +17,7 @@ type Content = { content: Array<{ type: "text"; text: string }>; isError?: boole
 const json = (value: unknown): Content => ({ content: [{ type: "text", text: JSON.stringify(value, null, 2) }] });
 const failure = (text: string): Content => ({ isError: true, content: [{ type: "text", text }] });
 
-const OLD_DRIVER = "ドライバが、このコマンドに答えませんでした。kasane 1.03 より古いドライバかもしれません（kasane-MCP は、kasane 1.03 以上に対応しています）。kasane を更新して、再起動してください。";
+const OLD_DRIVER = "ドライバが、このコマンドに答えませんでした。kasane 1.04 より古いドライバかもしれません（この版の kasane-MCP は、kasane 1.04 以上に対応しています）。kasane を更新して、再起動してください。";
 
 async function guard(fn: () => Promise<Content>): Promise<Content> {
   try {
@@ -30,10 +31,10 @@ async function guard(fn: () => Promise<Content>): Promise<Content> {
 const RO = { readOnlyHint: true, openWorldHint: false } as const;
 const uniqId = z.string().regex(/^[0-9A-Fa-f]{1,8}$/).describe("kasane_list_devices で得た UniqId（16進数。例: 55F70000）");
 
-/** kasane のバージョンを、マニュアルの先頭行（「かさね1.01 2026-11-02」）から読む。 */
+/** kasane のバージョンを、マニュアルの先頭行（「かさね1.04 2026-12-07」、英語版は「kasane 1.04 …」）から読む。 */
 export function kasaneVersion(docs: DocsIndex): string | null {
   const html = docs.manualHeader();
-  return html ? (/かさね\s*([0-9]+(?:\.[0-9]+)+)/.exec(html)?.[1] ?? null) : null;
+  return html ? (/(?:かさね|kasane)\s*([0-9]+(?:\.[0-9]+)+)/.exec(html)?.[1] ?? null) : null;
 }
 
 function describeEntry(e: KeymapEntry) {
@@ -45,7 +46,7 @@ function describeEntry(e: KeymapEntry) {
   };
 }
 
-function describeAction(type: string, p1: number, p2: string): string {
+export function describeAction(type: string, p1: number, p2: string): string {
   const sc = parseInt(p2, 16);
   const key = nameForScanCode(sc) ?? scanCodeHex(sc);
   switch (type) {
@@ -56,6 +57,8 @@ function describeAction(type: string, p1: number, p2: string): string {
     case "MACRO": case "TAPDANCE": return `${type}(${p1})`;
     case "LT": return `LT(${p1}, ${key})`;
     case "HLP": return `HLP(${sc})`;
+    // 第 2 引数は、マークの間だけ有効なレイヤー + 1（0 = なし）。
+    case "MARK": return `MARK(${["on", "off", "toggle"][p1] ?? p1}${sc > 0 ? `, ${sc - 1}` : ""})`;
     default: return `${type}(param1=${p1}, param2=${p2})`;
   }
 }
@@ -95,10 +98,14 @@ export function registerTools(server: McpServer, docs: DocsIndex, tool: KeymapTo
             licenseInvalid = lic.state === "invalid";
             if (lic.state === "invalid") next.push("ライセンスが有効ではありません。License Manager でライセンスキーを入力してください（kasane_read_doc の 03-license）。有効でないあいだは、キーボードが一覧に出ません。");
             else if (lic.state === "provisional") next.push("ライセンスは、前回は有効でした。起動してから、まだ確かめていません。しばらくしてから、もう一度確かめてください。");
-            if (lic.globalOnly) status.licenseNote = "フリー版です。接続中のすべてのキーボードに、同じ設定が入ります（キーボードごとの設定はできません）。";
+            if (editionOf(lic) === "free") {
+              status.licenseNote = FREE_NOTE;
+              const off = lic.keyboards.filter((k) => k.remapped === false).map((k) => k.uniqId);
+              if (off.length) next.push(`フリー版の共通の設定が、まだ効いていないキーボードがあります（${off.join("、")}）。エディタでメインのキーボードを選び、「キーボードに適用(ON)」を押し直すと、すべてのキーボードに同じ設定が入ります。`);
+            }
           } catch {
             status.license = null;
-            status.licenseNote = "ライセンスの状態を読めませんでした。kasane 1.03 より古いドライバかもしれません。";
+            status.licenseNote = "ライセンスの状態を読めませんでした。kasane 1.04 より古いドライバかもしれません。";
           }
           if (list.deviceCount === 0 && !licenseInvalid) next.push(list.emptyHint ?? "キーボードが 0 台です。ドライバの導入と、再起動を確認してください（kasane_read_doc の 01-install）。");
         } catch (e) {
@@ -116,11 +123,14 @@ export function registerTools(server: McpServer, docs: DocsIndex, tool: KeymapTo
     "kasane_list_devices",
     {
       title: "キーボードの一覧",
-      description: "ドライバが認識している、接続中のキーボードを一覧にする（UniqId、リマップが有効か、レイヤーの状態、HardwareId）。他の kasane_get_* ツールに渡す UniqId は、ここから得る。読み取り専用。",
+      description: "ドライバが認識している、接続中のキーボードを一覧にする（UniqId、リマップが有効か、レイヤーの状態、HardwareId）。他の kasane_get_* ツールに渡す UniqId は、ここから得る。何台か並んでいても、別々に設定できるとは限らない（フリー版では、設定は全キーボードで共通。結果の sharing に出る）。読み取り専用。",
       inputSchema: {},
       annotations: RO,
     },
-    () => guard(async () => json(await tool.list())),
+    () => guard(async () => {
+      const [list, edition] = await Promise.all([tool.list(), readEdition(tool)]);
+      return json(edition === "free" ? { ...list, sharing: FREE_NOTE } : list);
+    }),
   );
 
   server.registerTool(
@@ -172,7 +182,7 @@ export function registerTools(server: McpServer, docs: DocsIndex, tool: KeymapTo
     },
     ({ uniqId: id, all }) =>
       guard(async () => {
-        const km = await tool.keymap(id);
+        const [km, edition] = await Promise.all([tool.keymap(id), readEdition(tool)]);
         const described = km.entries.map((e) => ({ raw: e, d: describeEntry(e) }));
         const changed = described.filter(({ raw, d }) => {
           if (all) return true;
@@ -184,6 +194,7 @@ export function registerTools(server: McpServer, docs: DocsIndex, tool: KeymapTo
           keyCount: km.keyCount,
           shown: changed.length,
           note: all ? undefined : "元のキーと同じ割り当てのキーは省いています（all=true で全部）。",
+          sharing: edition === "free" ? FREE_NOTE : undefined,
           keys: changed.map((x) => x.d),
         });
       }),
@@ -193,7 +204,7 @@ export function registerTools(server: McpServer, docs: DocsIndex, tool: KeymapTo
     "kasane_get_layer_state",
     {
       title: "レイヤーの状態",
-      description: "今有効なレイヤー（ビットマスク）、リマップが ON か、NICOLA（親指シフト）が ON かを返す。読み取り専用。",
+      description: "今有効なレイヤー（ビットマスク）、リマップが ON か、かな配列（NICOLA を含む）の判定が働いているか（kanaLayout）を返す。読み取り専用。",
       inputSchema: { uniqId },
       annotations: RO,
     },
@@ -204,14 +215,27 @@ export function registerTools(server: McpServer, docs: DocsIndex, tool: KeymapTo
     "kasane_get_settings",
     {
       title: "キーボードの設定",
-      description: "機能の有効・無効（マクロ、コンボ、タップダンス、キー置換）、タイミング（TapTerm など）、設定の共有範囲（型番ごと／この1台／すべて）をまとめて返す。読み取り専用。",
+      description: "機能の有効・無効（マクロ、コンボ、タップダンス、キー置換）、タイミング（TapTerm など）、チャタリング防止（登録したキー、時間、捨てた回数）、設定の共有範囲（型番ごと、この1台、すべて）をまとめて返す。フリー版では、共有範囲は「すべて」だけで、設定は全キーボードで共通。読み取り専用。",
       inputSchema: { uniqId },
       annotations: RO,
     },
     ({ uniqId: id }) =>
       guard(async () => {
-        const [features, config, scope] = await Promise.all([tool.features(id), tool.config(id), tool.scope(id)]);
-        return json({ features, config, scope });
+        const [features, config, scope, debounce, edition] = await Promise.all([
+          tool.features(id),
+          tool.config(id),
+          tool.scope(id),
+          tool.debounce(id).catch(() => null),
+          readEdition(tool),
+        ]);
+        return json({
+          features,
+          config,
+          scope,
+          debounce: debounce?.map((d) => ({ key: nameForScanCode(parseInt(d.scanCode, 16)) ?? undefined, ...d })) ?? null,
+          debounceNote: debounce === null ? "チャタリング防止を読めませんでした。kasane 1.04 より古いドライバかもしれません。" : undefined,
+          sharing: edition === "free" ? FREE_NOTE : undefined,
+        });
       }),
   );
 
@@ -272,7 +296,7 @@ export function registerTools(server: McpServer, docs: DocsIndex, tool: KeymapTo
     {
       title: "設定ファイルの書式",
       description:
-        "kasane の設定ファイル（*.kasane.json）の書式の説明と、動く例（キーの入れ替え、マクロとキー置換、複数のレイヤー、効くレイヤーを限ったキー置換）を返す。kasane 1.03 以上に対応。必須の項目（Format、Version、Scope、Keyboards）、レイヤー・マクロ・コンボ・タップダンス・キー置換の書き方、動作の書き方（MO、LT、MT、LCTL(KC_C) など）、スキャンコードの例が入っている。設定ファイルを書く前に、まず呼ぶ。読み取り専用。",
+        "kasane の設定ファイル（*.kasane.json）の書式の説明と、動く例（キーの入れ替え、マクロとキー置換、複数のレイヤー、効くレイヤーを限ったキー置換、テキストマクロ、押した物理キーで判定するキー置換、チャタリング防止）を返す。kasane 1.04 以上に対応。必須の項目（Format、Version、Scope、Keyboards）、レイヤー・マクロ・コンボ・タップダンス・キー置換・チャタリング防止・かな配列の書き方、動作の書き方（MO、LT、MT、LCTL(KC_C) など）、スキャンコードの例が入っている。設定ファイルを書く前に、まず呼ぶ。読み取り専用。",
       inputSchema: {},
       annotations: RO,
     },
@@ -291,7 +315,7 @@ export function registerTools(server: McpServer, docs: DocsIndex, tool: KeymapTo
     {
       title: "設定ファイルを検証",
       description:
-        "kasane の設定ファイル（*.kasane.json。Format=\"kasane-export\"）の中身を、ドライバにも設定にも触れずに点検する。キーコードの書き方、置き場所ごとに置ける動作、番号の範囲、重複、使っていないマクロの参照、キー置換の効くレイヤー（Layers）、電源系キーの警告を返す。ヘルパー・トレイ・復旧用の設定は点検せず、警告にする。設定を人に渡す前に必ず使う。書式が分からないときは、先に kasane_get_file_format を呼ぶ（推測で組み立てない）。",
+        "kasane の設定ファイル（*.kasane.json。Format=\"kasane-export\"）の中身を、ドライバにも設定にも触れずに点検する。キーコードの書き方、置き場所ごとに置ける動作、番号の範囲、重複、使っていないマクロの参照、キー置換の効くレイヤー（Layers）、テキストマクロの文字が打てるか、チャタリング防止、かな配列（KanaLayout）、電源系キーの警告を返す。ヘルパー・トレイ・NICOLA・復旧用の設定は点検せず、警告にする。設定を人に渡す前に必ず使う。書式が分からないときは、先に kasane_get_file_format を呼ぶ（推測で組み立てない）。",
       inputSchema: { keymap: z.union([z.string(), z.record(z.unknown())]).describe("*.kasane.json の中身（JSON の文字列、またはオブジェクト）") },
       annotations: RO,
     },
@@ -303,7 +327,7 @@ export function registerTools(server: McpServer, docs: DocsIndex, tool: KeymapTo
     {
       title: "設定ファイルを作る",
       description:
-        "kasane の設定ファイル（*.kasane.json。Format=\"kasane-export\"、Version 1、キーは \"SC_003A\": \"KC_LCTL\" のスキャンコード形式）を、検証したうえで出力フォルダ（既定: ドキュメント\\kasane-mcp）に新しいファイルとして保存する。検証でエラーがあれば保存しない。ドライバにも kasane の設定にも書き込まない: 反映は、ユーザーがエディタの「インポート／エクスポート...」で読み込み、「キーボードに適用(ON)」を押して行う。結果の手順と緊急解除の方法を、そのままユーザーに伝えること。一部のキーだけを変える設定は、ユーザーに「追加」で読み込むよう伝える（「置き換え」だと、ファイルに無いキーが初期状態に戻る）。キーコードは、書く前に kasane_search_keycodes で確かめる。ファイルの書式（必須の項目、レイヤー・マクロ・コンボなどの書き方）と動く例は、kasane_get_file_format で得られる。書く前に、まず呼ぶ。",
+        "kasane の設定ファイル（*.kasane.json。Format=\"kasane-export\"、キーは \"SC_003A\": \"KC_LCTL\" のスキャンコード形式）を、検証したうえで出力フォルダ（既定: ドキュメント\\kasane-mcp）に新しいファイルとして保存する。検証でエラーがあれば保存しない。ドライバにも kasane の設定にも書き込まない: 反映は、ユーザーがエディタの「エクスポート／インポート...」で読み込み、「キーボードに適用(ON)」を押して行う。結果の手順（stepsForUser）、どのキーボードに効くか（sharing）、緊急解除の方法を、そのままユーザーに伝えること。フリー版では、設定は全キーボードで共通なので、「外付けだけ」「このキーボードだけ」と頼まれたら、作る前に、できないことを伝えて、全部に入ってよいかを確かめる。一部のキーだけを変える設定は、ユーザーに「追加」で読み込むよう伝える（「置き換え」だと、ファイルに無いキーが初期状態に戻る）。キーコードは、書く前に kasane_search_keycodes で確かめる。ファイルの書式（必須の項目、レイヤー・マクロ・コンボなどの書き方）と動く例は、kasane_get_file_format で得られる。書く前に、まず呼ぶ。",
       inputSchema: {
         keymap: z.union([z.string(), z.record(z.unknown())]).describe("*.kasane.json の中身（JSON の文字列、またはオブジェクト）"),
         name: z.string().max(60).optional().describe("ファイル名に入れる短い名前（例: capslock-to-ctrl）。省略可"),
@@ -314,7 +338,7 @@ export function registerTools(server: McpServer, docs: DocsIndex, tool: KeymapTo
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    ({ keymap, name, destination }) => {
+    async ({ keymap, name, destination }) => {
       const dest = resolveDestination(destination);
       if (!dest.ok) return failure(dest.message);
       const r = createKeymapFile(keymap, { name, dir: dest.dir });
@@ -322,13 +346,17 @@ export function registerTools(server: McpServer, docs: DocsIndex, tool: KeymapTo
         return { isError: true, content: [{ type: "text" as const, text: JSON.stringify({ saved: false, message: "検証でエラーが見つかったため、ファイルは作っていません。直してから、もう一度呼んでください。", errors: r.validation.errors, warnings: r.validation.warnings, hint: r.validation.hint }, null, 2) }] };
       }
       if (!r.ok) return failure(`ファイルを保存できませんでした: ${r.message}`);
+      const sharing = await readSharing(tool);
+      const parsed = (typeof keymap === "string" ? JSON.parse(keymap) : keymap) as { Scope?: string };
       return json({
         saved: true,
         path: r.path,
         destination: dest.destination,
         summary: r.validation.summary,
         warnings: r.validation.warnings,
-        stepsForUser: importSteps(r.path),
+        sharing: sharingNote(sharing),
+        sharingWarnings: sharingWarnings(sharing, r.validation.summary.keyboards),
+        stepsForUser: importSteps(r.path, { edition: sharing.edition, scope: parsed.Scope }),
         ifLockedOut: EMERGENCY_NOTE,
         note: "このファイルを作っただけで、キーボードの設定は何も変わっていません。",
       });

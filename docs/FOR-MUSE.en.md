@@ -95,19 +95,29 @@ The VM cannot reach `C:\Program Files\applet\kasane\manual` on the user's PC, so
 The only source is the official web manual: https://appletllc.com/web/kasane-doc/ (`ja/` for Japanese, `en/` for English)
 
 ```sh
+BASE=~/workspace/custom-connectors/custom.kasane-mcp/kasane-home
+NEW=$BASE/manual.new
+OK=1
+rm -rf "$NEW"   # leftovers from an interrupted run
 for L in ja en; do
-  DEST=~/workspace/custom-connectors/custom.kasane-mcp/kasane-home/manual/$L
-  mkdir -p "$DEST" && cd "$DEST"
-  curl -sL "https://appletllc.com/web/kasane-doc/$L/index.html" -o index.html
+  mkdir -p "$NEW/$L" && cd "$NEW/$L"
+  curl -fsSL "https://appletllc.com/web/kasane-doc/$L/index.html" -o index.html || { OK=0; break; }
   for f in $(grep -o 'href="[^"]*\.html"' index.html | sed 's/href="//;s/"//' | grep -v '^\.\.' | sort -u); do
     [ "$f" = "index.html" ] && continue
-    curl -sL "https://appletllc.com/web/kasane-doc/$L/$f" -o "$f"
+    curl -fsSL "https://appletllc.com/web/kasane-doc/$L/$f" -o "$f" || OK=0
   done
   ls *.html
 done
+cd "$BASE"
+# Swap only when every file was fetched
+if [ "$OK" = 1 ]; then
+  rm -rf manual && mv manual.new manual && echo "replaced"   # manual holds only the copy fetched by these commands
+else
+  echo "Some files could not be fetched. The previous copy is unchanged"
+fi
 ```
 
-The file list is built from the links in index.html, so it keeps working when chapters are added or removed (currently 21 files per language, including index.html).
+The file list is built from the links in index.html, so it keeps working when chapters are added or removed (currently 22 files per language, including index.html). It fetches into a new folder and then swaps, because when chapter numbers change, files with the old names would otherwise remain and mix old content into the search results.
 
 Next, add a default for KASANE_HOME to the client.py made in step 2 (put it right after the `ENTRY = ...` line; a value set explicitly in the environment takes precedence):
 
@@ -119,13 +129,13 @@ os.environ.setdefault("KASANE_HOME", os.path.normpath(
 Notes (so that you do not report it wrongly to the user):
 
 - This is a **copy (snapshot)** of the web manual. Its version is the web manual's, and it can differ from the version of kasane on the user's PC. When the manual is updated, run the commands above again to refresh it.
-- With this setup, kasaneVersion in `kasane_status` returns the version on the manual's cover (currently 1.02). This is detected from the manual. **kasane itself is not installed in the VM.** keymapToolFound stays false, and `kasane_list_devices`, `kasane_get_keymap`, `kasane_get_layer_state` and `kasane_get_settings` still do not work.
+- With this setup, kasaneVersion in `kasane_status` returns the version on the manual's cover (currently 1.04). This is detected from the manual. **kasane itself is not installed in the VM.** keymapToolFound stays false, and `kasane_list_devices`, `kasane_get_keymap`, `kasane_get_layer_state` and `kasane_get_settings` still do not work.
 
 ## Step 3: Verify (say "installed" only after all of these pass)
 
 ```sh
 python3 ~/workspace/custom-connectors/custom.kasane-mcp/bin/client.py list-tools
-# -> 16 tools are returned (as of 0.2.0. If a later version adds or removes tools,
+# -> 16 tools are returned (as of 0.3.0. If a later version adds or removes tools,
 #    take that version's count as correct, and report only a decrease as abnormal)
 
 python3 ~/workspace/custom-connectors/custom.kasane-mcp/bin/client.py call-tool \
@@ -178,7 +188,7 @@ kasane_get_license_status / kasane_get_priority_status
 ## Manual mirror
 - Location: ~/workspace/custom-connectors/custom.kasane-mcp/kasane-home/manual/ (ja and en)
 - Source: https://appletllc.com/web/kasane-doc/
-  (snapshot: <date fetched>, cover version: <e.g. 1.02>)
+  (snapshot: <date fetched>, cover version: <e.g. 1.04>)
 - client.py passes this location as the default for KASANE_HOME.
 - kasaneVersion in kasane_status is detected from the manual's cover;
   kasane itself is not in the VM.
@@ -196,4 +206,5 @@ When the user asks something like "I want Caps Lock to be left Ctrl":
 1. Check the format with `kasane_get_file_format`.
 2. Build the setting and validate it with `kasane_validate_keymap`.
 3. Create the `*.kasane.json` with `kasane_create_keymap_file`, and **hand the file itself to the user**.
-4. The user applies it on Windows, in the kasane editor: "Import / Export..." → "Import" tab. Do not automate this part.
+4. The user applies it on Windows, in the kasane editor: "Export / Import..." → "Import" tab → "kasane settings file..." under "Format" → "Open". Do not automate this part.
+5. The VM cannot tell which edition of kasane the user has. Tell them that in the Free edition, applying it gives every connected keyboard the same settings. If they asked to change only one keyboard, confirm before creating the file.

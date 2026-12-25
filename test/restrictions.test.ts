@@ -12,22 +12,23 @@ describe("タップダンス", () => {
     expect(r.ok).toBe(false);
     expect(errorPaths(td({ SingleTap: "KC_A", SingleHold: "MO(1)" }))).toContain("Keyboards[0].TapDances[0].SingleHold");
   });
-  it("長押しに置けるもの: KC_*、修飾付き、MT、LT、LM、MACRO、空欄、KC_NO", () => {
-    for (const h of ["KC_LCTL", "LCTL(KC_Z)", "MT(MOD_LCTL, KC_A)", "LT(1, KC_A)", "LM(1, MOD_LSFT)", "KC_NO", ""]) {
+  it("長押しに置けるもの: KC_*、修飾付き、MT、LT、LM、MACRO、TO/TG/DF/OSL、空欄、KC_NO", () => {
+    for (const h of ["KC_LCTL", "LCTL(KC_Z)", "MT(MOD_LCTL, KC_A)", "LT(1, KC_A)", "LM(1, MOD_LSFT)", "TG(1)", "OSL(1)", "TO(1)", "DF(1)", "KC_NO", ""]) {
       expect(errorPaths(td({ SingleTap: "KC_A", SingleHold: h })), h).toEqual([]);
     }
     expect(errorPaths(doc({ Macros: [{ Id: 0, Keys: ["KC_A"] }], TapDances: [{ Id: 0, SingleTap: "KC_A", SingleHold: "MACRO(0)" }] }))).toEqual([]);
   });
-  it("長押しに置けないもの: TG / OSL / TO / DF / TT / OSM / MARK / HLP / TAPDANCE / KC_TRNS", () => {
-    for (const h of ["TG(1)", "OSL(1)", "TO(1)", "DF(1)", "TT(1)", "OSM(MOD_LSFT)", "MARK(on)", "HLP(1)", "TAPDANCE(1)", "KC_TRNS"]) {
+  it("長押しに置けないもの: TT / OSM / MARK / HLP / TAPDANCE / KC_TRNS", () => {
+    for (const h of ["TT(1)", "OSM(MOD_LSFT)", "MARK(on)", "HLP(1)", "TAPDANCE(1)", "KC_TRNS"]) {
       expect(errorPaths(td({ SingleTap: "KC_A", SingleHold: h })), h).toContain("Keyboards[0].TapDances[0].SingleHold");
     }
   });
-  it("タップ側は、キー・修飾付き・MACRO だけ。MO / MT / LT は置けない", () => {
+  it("タップ側は、キー・修飾付き・MACRO・TO/TG/DF/OSL だけ。MO / MT / LT は置けない", () => {
     for (const f of ["SingleTap", "DoubleTap", "TripleTap"]) {
       expect(errorPaths(td({ [f]: "KC_A" }))).toEqual([]);
       expect(errorPaths(td({ [f]: "LCTL(KC_C)" }))).toEqual([]);
-      for (const t of ["MO(1)", "MT(MOD_LCTL, KC_A)", "LT(1, KC_A)", "TG(1)"]) expect(errorPaths(td({ [f]: t })), `${f} ${t}`).toContain(`Keyboards[0].TapDances[0].${f}`);
+      for (const t of ["TG(1)", "OSL(1)", "TO(1)", "DF(1)"]) expect(errorPaths(td({ [f]: t })), `${f} ${t}`).toEqual([]);
+      for (const t of ["MO(1)", "MT(MOD_LCTL, KC_A)", "LT(1, KC_A)", "TT(1)"]) expect(errorPaths(td({ [f]: t })), `${f} ${t}`).toContain(`Keyboards[0].TapDances[0].${f}`);
     }
   });
 });
