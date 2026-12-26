@@ -70,7 +70,7 @@ This server only creates the file. You apply it to the keyboard yourself.
 3. In the kasane editor, select the keyboard to receive the settings. If you see "These settings are shared with …", press the button that opens that keyboard to switch to the main keyboard.
 4. Press "Export / Import..." at the bottom and open the "Import" tab. Under "Format", choose "kasane settings file...", press "Open", and pick the file.
 5. For the import mode, choose "Add" to only add to the current settings ("Replace" resets keys that are not in the file to their defaults). Check the result with "Preview", then press "Import".
-6. Press "Apply to keyboard (ON)". Keyboards that share the settings (in the Free edition, every connected keyboard) get the same settings.
+6. Press "Apply to keyboard (ON)". Keyboards that share the settings (in the Free edition, every connected keyboard) get the same settings. If "Reserved Key Warning" appears, read the list of operations that will stop working, and press "Apply anyway" if the assignment is what you intended.
 
 The files it creates are run through the editor's own import code (`PortableIO` and `PortableImporter`) to confirm that they load. When saving, it never overwrites a file and never writes outside the output folder.
 

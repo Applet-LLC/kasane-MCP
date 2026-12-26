@@ -157,7 +157,7 @@ Import the file the agent saved in the kasane editor.
 4. Under "Format", choose "kasane settings file...", press "Open", and pick the file the agent told you about.
 5. For the import mode, choose **"Add"**. It keeps your current settings and only adds the contents of this file. **"Replace" rebuilds the selected items and resets keys that are not in the file to their defaults.** Use it only to swap the whole setting.
 6. Press "Preview" to see the result. If it is fine, press "Import".
-7. Finally, press "Apply to keyboard (ON)". Only now does the keyboard's behavior change. In the Free edition, every connected keyboard gets the same settings.
+7. Finally, press "Apply to keyboard (ON)". Only now does the keyboard's behavior change. In the Free edition, every connected keyboard gets the same settings. If "Reserved Key Warning" appears, read the list of operations that will stop working, and press "Apply anyway" if the assignment is what you intended (it also appears for the Caps Lock swap in example A).
 
 Before importing, export your current settings with "Export" as a precaution. Then you can always go back.
 
