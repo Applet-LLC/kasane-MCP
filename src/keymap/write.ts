@@ -68,7 +68,7 @@ export type { Issue };
 export function importSteps(file: string, opts: { edition?: Edition; scope?: string } = {}): string[] {
   const scope = (opts.scope ?? "Keyboard").toLowerCase();
   const steps = [
-    "エディタを開き、設定を入れるキーボードを選ぶ。「この設定は「…」と共有しています。」と出たら、「「…」を開く」を押して、メインのキーボードに切り替える（メイン以外では、インポートも適用もできない）。",
+    "エディタを開き、設定を入れるキーボードを選ぶ。「この設定は「…」と共有しています。」と出たら、「「…」を開く」を押して、メインのキーボードに切り替える（メイン以外では、インポートも適用もできない）。画面の上に「閲覧専用モードです。キーボードに適用するには、管理者として再起動してください」と出ているときは、「管理者として再起動」を押す（管理者として実行していないと、キーボードに適用できない）。",
     "（念のため）エディタの下の「エクスポート／インポート...」の「エクスポート」タブで、今の設定を書き出して、バックアップを取っておく。",
     `「インポート」タブで、「形式」の「kasane の設定ファイル...」を選んで「開く」を押し、次のファイルを選ぶ: ${file}`,
   ];
@@ -78,7 +78,7 @@ export function importSteps(file: string, opts: { edition?: Edition; scope?: str
   else steps.push(mode);
   if (scope === "all") steps.push("ファイルの中の設定を、どのキーボードに読み込むかを確かめて、「読み込む」を押す（全体一括のファイルでは、「内容確認」は使えない）。");
   else steps.push("「内容確認」を押して、結果を確かめる。問題がなければ「読み込む」を押す。");
-  steps.push(`最後に「キーボードに適用(ON)」を押す。ここで初めて、キーボードの動きが変わる。${applyNote(opts.edition ?? "unknown")}`);
+  steps.push(`最後に「キーボードに適用(ON)」を押す。ここで初めて、キーボードの動きが変わる。${applyNote(opts.edition ?? "unknown")}「予約されたキーの警告」が出たら、Windows の予約された操作（ナレーターのキーになる Caps Lock、Ctrl+Alt+Del など）が使えなくなる、という知らせ。Caps Lock を入れ替える設定でも出る。一覧を読み、意図した割り当てなら「それでも適用する」、そうでなければ「戻る」（既定）を押す。`);
   return steps;
 }
 

@@ -124,6 +124,15 @@ describe("importSteps（1.04 の画面）", () => {
     expect(s.join("\n")).toContain("「kasane の設定ファイル...」");
     expect(s.join("\n")).not.toMatch(/対応づけ|ファイルを選ぶ\.\.\./);
   });
+  it("管理者での起動と、予約されたキーの警告を案内する", () => {
+    const s = importSteps("a", { edition: "unrestricted" });
+    expect(s[0]).toContain("閲覧専用モードです");
+    expect(s[0]).toContain("「管理者として再起動」");
+    const last = s[s.length - 1];
+    expect(last).toContain("「予約されたキーの警告」");
+    expect(last).toContain("「それでも適用する」");
+    expect(last).toContain("「戻る」");
+  });
   it("レイヤー 1 枚のファイルは「行き先」、全体一括は「内容確認」を使わない", () => {
     expect(importSteps("a", { scope: "Layer" }).join("\n")).toContain("「行き先」");
     expect(importSteps("a", { scope: "Layer" }).join("\n")).not.toContain("「置き換え」");
