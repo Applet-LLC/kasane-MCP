@@ -5,6 +5,8 @@
  * 例の中身は docs/examples/*.kasane.json と同じ（test/examples.test.ts が一致を確かめる）。
  */
 
+import { OTHER_SOFTWARE_GUIDE } from "./othersoftware.js";
+
 export interface FormatExample {
   name: string;
   description: string;
@@ -204,7 +206,7 @@ kasane_create_keymap_file と kasane_validate_keymap に渡す設定の形です
   - "Layers": [1]（任意）: 列挙したレイヤーのどれかが立っているあいだだけ、このキー置換が効く。書かない（または省く）と、全レイヤーで効く。番号は 0〜15 で、同じファイルの Layers に、そのレイヤーを含める（無いレイヤーは、エディタが外し、全部外れたキー置換は読み込まない）。条件つきのキー置換が、条件なしより優先され、条件つき同士は、上のレイヤーが勝つ。
   - "Physical": true（任意。kasane 1.04 以上）: Key を、出力キーではなく、押したキー自身と比べる。同じキーを出す物理キーが 2 つあり、片方だけを置き換えたいときに使う。Physical でないキー置換より優先される。使うときは、最上位の Version を 2 にする。
 - Debounces（チャタリング防止。kasane 1.04 以上）: [{ "Id": 0〜15, "Key": "SC_001E", "TimeMs": 30 }]。離してから TimeMs（5〜200）より短い間隔で来た、同じキーの押下を捨てる。Key は SC_XXXX で書く。1 つのキーに 1 件だけ。Pause には使えない。リマップが OFF の間も働く。
-- KanaLayout: NICOLA 以外のかな配列（kasane 1.04 以上）。同時打鍵や前置キーで、かなを打つ配列。**置けるかな配列は、NICOLA を含めて 1 つだけ**。「追加」で読み込むと、今の設定にかな配列も NICOLA も無いときだけ入る。既にある配列（DvorakJ の配列ファイルなど）を使うときは、項目を書き起こさず、エディタのインポートの DvorakJ を使うよう勧める。
+- KanaLayout: NICOLA 以外のかな配列（kasane 1.04 以上）。同時打鍵や前置キーで、かなを打つ配列。**置けるかな配列は、NICOLA を含めて 1 つだけ**。「追加」で読み込むと、今の設定にかな配列も NICOLA も無いときだけ入る。DvorakJ の配列ファイルがあるときは、項目を書き起こさず、エディタのインポートを勧める（「他のソフトの設定をもとにするとき」）。
   - 例（抜粋）: { "Name": "例", "Mode": "release", "Layer": 1, "Keys": [{ "Key": "KC_F" }, { "Key": "KC_J" }], "Entries": [{ "Keys": ["KC_F"], "Output": "か" }, { "Keys": ["KC_F", "KC_J"], "Output": "が" }] }
   - Mode: "press"（押下式。NICOLA と同じ判定。既定）か "release"（離鍵式。DvorakJ と同じ判定）。Output: "romaji"（既定）か "jis-kana"。ユーザーの IME の入力方式に合わせる。Layer（既定 1）が有効な間だけ働く。レイヤーは、エディタの「設定...」の「かな配列」タブの「IME 連動」で切り替えるのが普通。
   - Keys: 配列が使うキー（128 個まで）。"Key": "KC_F"。押下式の親指キーは "Thumb": "left" か "right"（左右 1 つずつ）と、単独で打ったときの "Tap"。離鍵式の離鍵キーは "Release": true。
@@ -226,6 +228,8 @@ kasane_create_keymap_file と kasane_validate_keymap に渡す設定の形です
 ## キーの位置（スキャンコード）の例
 
 SC_003A = Caps Lock（JIS では英数キー）、SC_001D = 左 Ctrl、SC_0039 = Space、SC_0023〜SC_0026 = H J K L。キー名から位置を知るには kasane_search_keycodes を使う（結果の scanCode）。
+
+${OTHER_SOFTWARE_GUIDE}
 
 ## 注意
 

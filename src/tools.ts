@@ -10,6 +10,7 @@ const FORMAT_URI = "kasane-doc://format/kasane-export";
 import { FREE_NOTE, editionOf, readEdition, readSharing, sharingNote, sharingWarnings } from "./keymap/edition.js";
 import { EMERGENCY_NOTE, createKeymapFile, importSteps } from "./keymap/write.js";
 import { ALLOW_ENV, outputSettings, resolveDestination } from "./keymap/output.js";
+import { OTHER_SOFTWARE_HINT } from "./keymap/othersoftware.js";
 import { NAME, VERSION } from "./version.js";
 
 type Content = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
@@ -296,7 +297,8 @@ export function registerTools(server: McpServer, docs: DocsIndex, tool: KeymapTo
     {
       title: "設定ファイルの書式",
       description:
-        "kasane の設定ファイル（*.kasane.json）の書式の説明と、動く例（キーの入れ替え、マクロとキー置換、複数のレイヤー、効くレイヤーを限ったキー置換、テキストマクロ、押した物理キーで判定するキー置換、チャタリング防止）を返す。kasane 1.04 以上に対応。必須の項目（Format、Version、Scope、Keyboards）、レイヤー・マクロ・コンボ・タップダンス・キー置換・チャタリング防止・かな配列の書き方、動作の書き方（MO、LT、MT、LCTL(KC_C) など）、スキャンコードの例が入っている。設定ファイルを書く前に、まず呼ぶ。読み取り専用。",
+        "kasane の設定ファイル（*.kasane.json）の書式の説明と、動く例（キーの入れ替え、マクロとキー置換、複数のレイヤー、効くレイヤーを限ったキー置換、テキストマクロ、押した物理キーで判定するキー置換、チャタリング防止）を返す。kasane 1.04 以上に対応。必須の項目（Format、Version、Scope、Keyboards）、レイヤー・マクロ・コンボ・タップダンス・キー置換・チャタリング防止・かな配列の書き方、動作の書き方（MO、LT、MT、LCTL(KC_C) など）、スキャンコードの例が入っている。設定ファイルを書く前に、まず呼ぶ。読み取り専用。" +
+        OTHER_SOFTWARE_HINT,
       inputSchema: {},
       annotations: RO,
     },
@@ -327,7 +329,8 @@ export function registerTools(server: McpServer, docs: DocsIndex, tool: KeymapTo
     {
       title: "設定ファイルを作る",
       description:
-        "kasane の設定ファイル（*.kasane.json。Format=\"kasane-export\"、キーは \"SC_003A\": \"KC_LCTL\" のスキャンコード形式）を、検証したうえで出力フォルダ（既定: ドキュメント\\kasane-mcp）に新しいファイルとして保存する。検証でエラーがあれば保存しない。ドライバにも kasane の設定にも書き込まない: 反映は、ユーザーがエディタの「エクスポート／インポート...」で読み込み、「キーボードに適用(ON)」を押して行う。結果の手順（stepsForUser）、どのキーボードに効くか（sharing）、緊急解除の方法を、そのままユーザーに伝えること。フリー版では、設定は全キーボードで共通なので、「外付けだけ」「このキーボードだけ」と頼まれたら、作る前に、できないことを伝えて、全部に入ってよいかを確かめる。一部のキーだけを変える設定は、ユーザーに「追加」で読み込むよう伝える（「置き換え」だと、ファイルに無いキーが初期状態に戻る）。キーコードは、書く前に kasane_search_keycodes で確かめる。ファイルの書式（必須の項目、レイヤー・マクロ・コンボなどの書き方）と動く例は、kasane_get_file_format で得られる。書く前に、まず呼ぶ。",
+        "kasane の設定ファイル（*.kasane.json。Format=\"kasane-export\"、キーは \"SC_003A\": \"KC_LCTL\" のスキャンコード形式）を、検証したうえで出力フォルダ（既定: ドキュメント\\kasane-mcp）に新しいファイルとして保存する。検証でエラーがあれば保存しない。ドライバにも kasane の設定にも書き込まない: 反映は、ユーザーがエディタの「エクスポート／インポート...」で読み込み、「キーボードに適用(ON)」を押して行う。結果の手順（stepsForUser）、どのキーボードに効くか（sharing）、緊急解除の方法を、そのままユーザーに伝えること。フリー版では、設定は全キーボードで共通なので、「外付けだけ」「このキーボードだけ」と頼まれたら、作る前に、できないことを伝えて、全部に入ってよいかを確かめる。一部のキーだけを変える設定は、ユーザーに「追加」で読み込むよう伝える（「置き換え」だと、ファイルに無いキーが初期状態に戻る）。キーコードは、書く前に kasane_search_keycodes で確かめる。ファイルの書式（必須の項目、レイヤー・マクロ・コンボなどの書き方）と動く例は、kasane_get_file_format で得られる。書く前に、まず呼ぶ。" +
+        OTHER_SOFTWARE_HINT,
       inputSchema: {
         keymap: z.union([z.string(), z.record(z.unknown())]).describe("*.kasane.json の中身（JSON の文字列、またはオブジェクト）"),
         name: z.string().max(60).optional().describe("ファイル名に入れる短い名前（例: capslock-to-ctrl）。省略可"),

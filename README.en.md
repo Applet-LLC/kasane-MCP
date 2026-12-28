@@ -6,7 +6,7 @@ An MCP server that creates settings files for [kasane](https://appletllc.com/%e3
 
 Import a created settings file in the kasane editor, and it is applied to kasane's settings.
 
-Status: v0.3.0 (manual search, read-only tools, settings-file generation). Supports kasane **1.04 or later**. kasane 1.03 has different screen names and fewer settings, so either update kasane or change `kasane-mcp` to `kasane-mcp@0.2.0` in the registration.
+Status: v0.3.1 (manual search, read-only tools, settings-file generation). Supports kasane **1.04 or later**. kasane 1.03 has different screen names and fewer settings, so either update kasane or change `kasane-mcp` to `kasane-mcp@0.2.0` in the registration.
 
 All tools also work with the Free edition of kasane. The Free edition has one set of settings for all keyboards, so applying a created file gives every connected keyboard the same settings.
 
@@ -71,6 +71,12 @@ This server only creates the file. You apply it to the keyboard yourself.
 4. Press "Export / Import..." at the bottom and open the "Import" tab. Under "Format", choose "kasane settings file...", press "Open", and pick the file.
 5. For the import mode, choose "Add" to only add to the current settings ("Replace" resets keys that are not in the file to their defaults). Check the result with "Preview", then press "Import".
 6. Press "Apply to keyboard (ON)". Keyboards that share the settings (in the Free edition, every connected keyboard) get the same settings. If "Reserved Key Warning" appears, read the list of operations that will stop working, and press "Apply anyway" if the assignment is what you intended.
+
+### Moving settings from other software
+
+This server cannot convert settings files from other software. The kasane editor can import Nodoka, DvorakJ, Kanata, Karabiner-Elements and QMK `keymap.json` files directly (Kanata, Karabiner-Elements and QMK are experimental implementations). Choose the format under "Format" on the "Import" tab.
+
+For other software, you can ask the agent. Attach the settings file or paste its contents and ask, for example, "Rebuild these settings for kasane." The agent reads the file and rewrites it. Features that kasane does not have cannot be moved. The validation in this server cannot tell whether the result behaves the same as the original software, so check it with "Preview" before you import it.
 
 The files it creates are run through the editor's own import code (`PortableIO` and `PortableImporter`) to confirm that they load. When saving, it never overwrites a file and never writes outside the output folder.
 
